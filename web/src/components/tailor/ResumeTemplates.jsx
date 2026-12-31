@@ -216,7 +216,9 @@ function renderContactItem(item, key, { showIcon = true, iconSize = 11 } = {}) {
 }
 
 function Contact({ doc, onPick, editCtx, stack = false, separator = "  |  ", showIcons = true, iconSize = 11, style }) {
-  const items = (doc.contact || []).map((c) => c.trim()).filter(Boolean);
+  const items = (doc.contact || [])
+    .map((c) => (c || "").replace(/^[\s·•|,;]+|[\s·•|,;]+$/g, "").trim())
+    .filter(Boolean);
   const joined = items.join(" | ");
   const target = { type: "contact" };
   const isEditing = editCtx?.onCommitEdit && sameTarget(editCtx.editing, target);

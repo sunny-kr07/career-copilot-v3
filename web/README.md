@@ -28,9 +28,11 @@ src/components/ui/         Button, Input/Textarea, Select, Tabs, Switch, Badge, 
                            ScoreRing, Dropzone, RangeSlider, Accordion, Alert, Reveal
 src/components/layout/     MarketingNav, Footer, WorkspaceLayout, ResumeBar, Background, Logo
 src/components/analysis/   result views (score, skills, bullet rewrites)
+src/components/tailor/     StructureEditor, SuggestionsPanel, Coverage, GapQuestions, DesignPanel,
+                           ResumePreview, ResumeTemplates, SavedVersions
 src/pages/Landing.jsx      marketing site (sections in pages/landing/)
-src/pages/workspace/       Home, Analyze, Jobs, Letter, Coach, Report
-src/lib/                   api client, session store, hooks
+src/pages/workspace/       Home, Analyze, Tailor, Jobs, Letter, Coach, Report
+src/lib/                   api client, session store, tailor helpers, printResume, versions, hooks
 ```
 
-Routes: `/` marketing site, `/app` workspace home, `/app/analyze`, `/app/letter`, `/app/coach`, `/app/report` (Resume analysis), `/app/jobs` (Job finder).
+Routes: `/` marketing site, `/app` workspace home, `/app/analyze`, `/app/tailor`, `/app/letter`, `/app/coach`, `/app/report` (Resume analysis), `/app/jobs` (Job finder).

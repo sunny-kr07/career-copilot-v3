@@ -1,6 +1,8 @@
 # Resume Tailor: Editor UI Spec
 
-Status: Approved (pending Phase 2 start) · Date: 31 Dec 2026 · Extends [prd.md](prd.md) and [trd.md](trd.md)
+Status: Implemented (updated to match shipped UI) · Date: 31 Dec 2026 · Extends [prd.md](prd.md) and [trd.md](trd.md)
+
+> **As-shipped note:** The editor now includes **9 templates** with miniature selection thumbnails (`Ledger`, `Classic`, `Executive`, `Minimal`, `Bold Tech`, `Slate`, `Tight`, `Margin`, `Split`), **8 font options** (Carlito, Liberation Sans, Liberation Serif bundled with licences; Indian scripts not covered), per-section formatting controls tucked into a collapsible **Style** drawer, **PDF-only export** via browser print (`9pt` minimum, multi-page fallback with warning — no DOCX export), **Saved versions** (`localStorage`), live **Keyword coverage**, **Gap questions**, and **Before / after score**.
 
 This moves templates and layout control from v3 (old F15) into the editor design from the start.
 

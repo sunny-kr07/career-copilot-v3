@@ -1,7 +1,9 @@
 # Resume Tailor: Product Requirements (PRD)
 
-Status: Draft (updated with ui-spec.md) · Project: AI Career Copilot · Date: 31 Dec 2026
+Status: Implemented (v1–v3) · Project: AI Career Copilot · Date: 31 Dec 2026
 Related: [trd.md](trd.md) · [architecture.md](architecture.md) · [implementation-plan.md](implementation-plan.md) · [ui-spec.md](ui-spec.md)
+
+> **As-shipped note:** The implemented Resume Tailor ships **9 templates** (`Ledger`, `Classic`, `Executive`, `Minimal`, `Bold Tech`, `Slate`, `Tight`, `Margin`, `Split`), **PDF-only export** via isolated browser print (`9pt` minimum floor, multi-page overflow fallback, page-2 margins on full-bleed templates — no DOCX export; DOCX remains supported for uploading/parsing), plus v2 (keyword coverage, gap questions with `add` edits, reorder/remove) and v3 (browser-only `localStorage` saved versions, "Tailor for this job" handoff, on-demand before/after score).
 
 ## 1. Problem
 The app tells a user how well their resume fits a job and suggests a few bullet rewrites. The user still has to copy those into their own document by hand. There is no way to edit the resume, adjust its layout, track what changed or download a tailored copy.

@@ -13,12 +13,12 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from fastapi import FastAPI, File, HTTPException, UploadFile  # noqa: E402
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import JSONResponse, Response, StreamingResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
-from api.common import fail, limit, redact  # noqa: E402
+from api.common import check_rate_limit, fail, limit, redact  # noqa: E402
 from api.tailor_routes import router as tailor_router  # noqa: E402
 from app.ui_helpers import friendly_error, posted_label, safe_filename, verdict  # noqa: E402
 from core import config  # noqa: E402
@@ -41,9 +41,14 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 EXP_MAX = 15
 
 app = FastAPI(title="AI Career Copilot API", docs_url="/api/docs", openapi_url="/api/openapi.json")
+_cors_origins = [
+    o.strip()
+    for o in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
+    if o.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(","),
+    allow_origins=_cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -146,7 +151,8 @@ async def parse_resume(file: UploadFile = File(...)) -> dict:
 
 
 @app.post("/api/analyze")
-def run_analysis(body: AnalyzeIn) -> dict:
+def run_analysis(body: AnalyzeIn, request: Request) -> dict:
+    check_rate_limit(request, bucket="analyze", max_requests=15, window_s=60)
     jd = body.jd.strip()
     if len(jd) < MIN_JD_CHARS:
         raise HTTPException(422, detail={"message": f"Paste the full job description (at least {MIN_JD_CHARS} characters)."})
@@ -158,7 +164,8 @@ def run_analysis(body: AnalyzeIn) -> dict:
 
 
 @app.post("/api/letter")
-def run_letter(body: LetterIn) -> dict:
+def run_letter(body: LetterIn, request: Request) -> dict:
+    check_rate_limit(request, bucket="letter", max_requests=15, window_s=60)
     a = to_analysis(body.analysis)
     try:
         text = cover_letter(body.resume[:limit()], body.jd.strip()[:limit()], a, tone=body.tone.lower())
@@ -178,7 +185,8 @@ def coach_suggestions(body: dict) -> dict:
 
 
 @app.post("/api/coach")
-def coach(body: CoachIn):
+def coach(body: CoachIn, request: Request):
+    check_rate_limit(request, bucket="coach", max_requests=25, window_s=60)
     a = to_analysis(body.analysis)
     stream = coach_stream(body.resume[:limit()], body.jd.strip()[:limit()], a, body.history, body.question)
     try:
@@ -202,7 +210,8 @@ def coach(body: CoachIn):
 
 
 @app.post("/api/roles")
-def roles(body: RolesIn) -> dict:
+def roles(body: RolesIn, request: Request) -> dict:
+    check_rate_limit(request, bucket="roles", max_requests=15, window_s=60)
     try:
         found = suggest_roles(body.resume[:limit()])
     except Exception as e:
@@ -224,8 +233,9 @@ def job_payload(job) -> dict:
 
 
 @app.post("/api/jobs")
-def search_jobs(body: JobsIn) -> dict:
+def search_jobs(body: JobsIn, request: Request) -> dict:
     """Same pipeline as run_job_search() in the Streamlit app."""
+    check_rate_limit(request, bucket="jobs", max_requests=10, window_s=60)
     queries = split_queries(body.query)
     if not queries:
         raise HTTPException(422, detail={"message": "Add at least one role or keyword."})

@@ -19,7 +19,6 @@ Bug](../../issues) · [Request a Feature](../../issues)**
 ![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
-:::
 
 </div>
 ------------------------------------------------------------------------------------------------------------------------------------------
@@ -55,17 +54,29 @@ separately.
 
 ### Resume tailor
 
--   Structure an uploaded resume into editable sections without silently
-    dropping lines (unplaced lines are surfaced for review).
--   Edit content, contact info, skills, and per-section formatting inline
-    with live preview across 9 original templates and strict 1-page
-    print-to-PDF export.
--   Paste a job description to generate rewrite-only suggestions checked
-    for unsupported numbers, tools, exaggerated strength words, and
-    unresolved placeholders.
--   Session-only browser state — resume text is sent to the configured AI
-    model only when structuring or tailoring, and is never stored on the
-    backend.
+-   Structure an uploaded PDF or DOCX resume into editable sections
+    without silently dropping lines (unplaced lines are surfaced for
+    review with undoable delete).
+-   Edit content, contact info, skills, and per-section text formatting
+    inline with live preview across **9 original templates** (`Ledger`,
+    `Classic`, `Executive`, `Minimal`, `Bold Tech`, `Slate`, `Tight`,
+    `Margin`, and `Split`), miniature template selection previews, and
+    8 font choices (Carlito, Liberation Sans, and Liberation Serif
+    bundled with licences).
+-   **PDF-only export** printed from the exact preview markup via an
+    isolated hidden iframe with a strict `9pt` minimum body font,
+    multi-page overflow fallback (never clips text), and page-2 margins
+    for full-bleed templates.
+-   Paste a job description to generate **rewrite**, **add** (gated by
+    your confirmation of missing skills), **reorder**, and **remove**
+    suggestions checked for unsupported numbers/scale words, lowercase
+    and sentence-start technical terms, strength words, and unresolved
+    `[add ...]` placeholders.
+-   Live **keyword coverage** indicator, **gap questions**, **before /
+    after score comparison** on request, and **browser-only saved
+    versions** (`localStorage`, up to 20 versions — zero resume data
+    stored on the backend).
+-   One-click **Tailor for this job** handoff from Job Finder cards.
 
 ### Application writing
 
@@ -407,27 +418,57 @@ redeploy the backend.
 -   Review [`SECURITY.md`](SECURITY.md) for additional security
     guidance.
 
-## Development
+## Project Structure
 
-Run the frontend production build:
+``` text
+api/        FastAPI server (server.py), Resume Tailor routes (tailor_routes.py), shared helpers (common.py)
+core/       Pure Python logic: parsing, structure, tailor, verify, analyzer, generators, coach, jobs, matcher, roles, export, llm, config
+app/        Legacy Streamlit UI (uses the same core/ modules)
+web/        React 19 + Vite + Tailwind v4 frontend (src/pages/, src/components/, src/lib/, public/fonts/)
+tests/      Pytest suite + fictional resume/JD fixtures
+docs/       Architecture and Resume Tailor specs (prd, trd, architecture, implementation-plan, ui-spec)
+scripts/    Manual live verification and parsing helper scripts
+```
+
+## Development & Testing
+
+**Frontend production build:**
 
 ``` bash
 cd web
+npm ci
 npm run build
 ```
 
-The repository may include development dependencies and tests. If
-present, consult `requirements-dev.txt` and the `tests/` directory for
-the project's test commands.
+**Backend tests and lint** (requires `requirements-dev.txt`):
+
+``` bash
+pip install -r requirements-dev.txt
+ruff check . --select E9,F63,F7,F82
+pytest -q
+```
+
+**JavaScript helper checks** (no extra packages needed):
+
+``` bash
+node --input-type=module -e 'import "./web/src/lib/printResume.js"; import "./web/src/lib/tailor.js"; import "./web/src/lib/versions.js"; console.log("OK");'
+```
 
 ## Limitations
 
 -   AI-generated scores and recommendations are estimates, not hiring
     decisions or guarantees.
+-   Automated truthfulness checks flag unsupported numbers, scale words,
+    technical terms, strength words, and placeholders, but cannot catch
+    every subtle exaggeration — always review every line before applying.
+-   Bundled fonts (Carlito, Liberation Sans, Liberation Serif) do not
+    cover Indian scripts (e.g. Devanagari, Tamil).
+-   Resume download is **PDF only** (via browser print); Word (DOCX) is
+    supported for **uploading/parsing** resumes only.
+-   Per-IP rate limiting is stored in memory and resets on server
+    restart (suitable for single-instance deployments).
 -   Job listings and fit scores depend on the available data sources and
     may be incomplete or outdated.
--   A resume-to-job match score should be used as one signal among
-    several, not as a definitive measure of a candidate's suitability.
 -   Free hosting and external AI APIs are subject to quotas,
     availability, and policy changes.
 

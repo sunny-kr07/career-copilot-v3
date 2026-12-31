@@ -24,4 +24,31 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 20, cache: npm, cache-dependency-path: web/package-lock.json }
       - run: npm ci
+      - name: Check JS helper modules
+        working-directory: .
+        run: |
+          node --input-type=module -e '
+            import assert from "node:assert/strict";
+            import { buildPrintHtml, FULL_BLEED_TEMPLATES, MIN_BODY_PT } from "./web/src/lib/printResume.js";
+            import { applyEdits, clearDecisionsForChangedLines, computeCoverage } from "./web/src/lib/tailor.js";
+            import { docToPlainText, listVersions, saveVersion, renameVersion, deleteVersion } from "./web/src/lib/versions.js";
+            assert.equal(MIN_BODY_PT, 9);
+            assert.ok(FULL_BLEED_TEMPLATES.has("slate"));
+            const html = buildPrintHtml({ sourceHtml: "<div><p>LAST</p></div>", isBleed: true });
+            assert.ok(html.includes("@page :first") && html.includes("LAST") && !/overflow\s*:\s*hidden/i.test(html));
+            const doc = { name: "Alex", sections: [{ id: "s1", title: "Exp", hidden: false, entries: [{ id: "e1", lines: [{ id: "l1", text: "Built Python APIs" }] }] }] };
+            assert.equal(computeCoverage(doc, ["Python", "Docker"]).pct, 50);
+            assert.ok(docToPlainText(doc).includes("Built Python APIs"));
+            const mem = new Map();
+            const st = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+            const saved = saveVersion("V1", { doc }, st);
+            assert.equal(listVersions(st).length, 1);
+            assert.equal(renameVersion(saved.entry.id, "V2", st)[0].name, "V2");
+            assert.equal(deleteVersion(saved.entry.id, st).length, 0);
+            const nextDoc = { ...doc, sections: [{ ...doc.sections[0], entries: [{ id: "e1", lines: [{ id: "l1", text: "Edited" }] }] }] };
+            const dec = clearDecisionsForChangedLines(doc, nextDoc, [{ id: "ed1", op: "rewrite", target_id: "l1", new_text: "AI" }], { ed1: { status: "accepted", text: "AI" } });
+            assert.equal(dec.ed1, undefined);
+            assert.equal(applyEdits(nextDoc, [], {}).name, "Alex");
+            console.log("JS helper checks passed");
+          '
       - run: npm run build

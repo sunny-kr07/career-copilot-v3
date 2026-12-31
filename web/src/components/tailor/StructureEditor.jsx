@@ -28,11 +28,9 @@ import {
 } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { FONT_OPTIONS, getSectionRegion, moveSectionToRegion, templateHasSidebar } from "../../lib/tailor";
-import { Alert } from "../ui/Alert";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { GlassCard } from "../ui/GlassCard";
-import { Input } from "../ui/Field";
 import { TagInput } from "../ui/TagInput";
 
 export const SECTION_OPTIONS = [
