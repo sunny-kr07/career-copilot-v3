@@ -3,22 +3,59 @@
 export const FONT_OPTIONS = [
   {
     value: "carlito",
-    label: "Carlito",
+    label: "Carlito (Calibri-like)",
     docxName: "Calibri",
     css: '"Carlito", Calibri, "Segoe UI", ui-sans-serif, system-ui, sans-serif',
   },
   {
     value: "liberation_sans",
-    label: "Liberation Sans",
+    label: "Liberation Sans (Arial-like)",
     docxName: "Arial",
     css: '"Liberation Sans", Arial, "Helvetica Neue", ui-sans-serif, system-ui, sans-serif',
   },
   {
     value: "liberation_serif",
-    label: "Liberation Serif",
+    label: "Liberation Serif (Times-like)",
     docxName: "Times New Roman",
     css: '"Liberation Serif", "Times New Roman", Georgia, ui-serif, serif',
   },
+  {
+    value: "georgia",
+    label: "Georgia (Serif)",
+    docxName: "Georgia",
+    css: 'Georgia, "Liberation Serif", Cambria, ui-serif, serif',
+  },
+  {
+    value: "helvetica",
+    label: "Helvetica (Clean Sans)",
+    docxName: "Helvetica",
+    css: '"Helvetica Neue", Helvetica, "Liberation Sans", Arial, sans-serif',
+  },
+  {
+    value: "garamond",
+    label: "Garamond (Editorial Serif)",
+    docxName: "Garamond",
+    css: '"EB Garamond", Garamond, "Baskerville", "Liberation Serif", serif',
+  },
+  {
+    value: "verdana",
+    label: "Verdana (Wide Sans)",
+    docxName: "Verdana",
+    css: 'Verdana, "Liberation Sans", Geneva, sans-serif',
+  },
+  {
+    value: "trebuchet",
+    label: "Trebuchet MS (Humanist Sans)",
+    docxName: "Trebuchet MS",
+    css: '"Trebuchet MS", "Carlito", "Liberation Sans", sans-serif',
+  },
+];
+
+export const BULLET_OPTIONS = [
+  { value: "disc", label: "Dot (•)" },
+  { value: "circle", label: "Circle (◦)" },
+  { value: "square", label: "Square (▪)" },
+  { value: "dash", label: "Dash (–)" },
 ];
 
 export const fontCss = (fontKey) =>
@@ -49,61 +86,228 @@ export const DATE_ALIGN_OPTIONS = [
 ];
 
 export const TEMPLATE_PRESETS = {
-  classic: {
-    id: "classic",
-    label: "Classic",
-    description: "Serif headings, ruled dividers",
-    font: "liberation_serif",
+  ledger: {
+    id: "ledger",
+    label: "Ledger",
+    description: "Single column with uppercase name, rules, and 2-col skills",
+    font: "carlito",
     sizePt: 10.5,
-    lineHeight: 1.35,
-    marginMm: 18,
-    sectionGapPt: 14,
+    lineHeight: 1.32,
+    marginMm: 16,
+    sectionGapPt: 12,
     accent: "#2b241d",
     divider: "line",
     dateAlign: "right",
     paper: "a4",
   },
-  modern: {
-    id: "modern",
-    label: "Modern",
-    description: "Sans serif, one accent colour",
+  classic: {
+    id: "classic",
+    label: "Classic",
+    description: "Centered serif header with traditional academic dividers",
+    font: "liberation_serif",
+    sizePt: 10.5,
+    lineHeight: 1.34,
+    marginMm: 17,
+    sectionGapPt: 12,
+    accent: "#222222",
+    divider: "line",
+    dateAlign: "right",
+    paper: "a4",
+  },
+  exec: {
+    id: "exec",
+    label: "Executive",
+    description: "Top accent bar with balanced single-column hierarchy",
     font: "carlito",
     sizePt: 10.5,
-    lineHeight: 1.35,
+    lineHeight: 1.34,
     marginMm: 16,
     sectionGapPt: 13,
     accent: "#1f3a5f",
+    divider: "line",
+    dateAlign: "right",
+    paper: "a4",
+  },
+  minimal: {
+    id: "minimal",
+    label: "Minimal",
+    description: "Clean single column with airy spacing and subtle titles",
+    font: "liberation_sans",
+    sizePt: 10,
+    lineHeight: 1.38,
+    marginMm: 18,
+    sectionGapPt: 14,
+    accent: "#4a4e69",
+    divider: "none",
+    dateAlign: "right",
+    paper: "a4",
+  },
+  bold: {
+    id: "bold",
+    label: "Bold Tech",
+    description: "Sharp left-bar section markers and crisp inline skills",
+    font: "carlito",
+    sizePt: 10,
+    lineHeight: 1.3,
+    marginMm: 15,
+    sectionGapPt: 12,
+    accent: "#2f5d50",
     divider: "accent",
     dateAlign: "right",
     paper: "a4",
   },
-  compact: {
-    id: "compact",
-    label: "Compact",
-    description: "Tighter spacing for longer histories",
+  slate: {
+    id: "slate",
+    label: "Slate",
+    description: "Dark left sidebar with contact icons + clean main column",
+    font: "carlito",
+    sizePt: 10,
+    lineHeight: 1.32,
+    marginMm: 15,
+    sectionGapPt: 12,
+    accent: "#243b4e",
+    divider: "line",
+    dateAlign: "right",
+    paper: "a4",
+  },
+  tight: {
+    id: "tight",
+    label: "Tight",
+    description: "Contact ribbon, pill-badge skills, and balanced 2-column grid",
+    font: "carlito",
+    sizePt: 10,
+    lineHeight: 1.24,
+    marginMm: 13,
+    sectionGapPt: 10,
+    accent: "#2f4f5e",
+    divider: "none",
+    dateAlign: "inline",
+    paper: "a4",
+  },
+  margin: {
+    id: "margin",
+    label: "Margin",
+    description: "Left contact/skills rail with timeline dots on experience",
     font: "liberation_sans",
     sizePt: 10,
-    lineHeight: 1.22,
-    marginMm: 13,
-    sectionGapPt: 9,
-    accent: "#2f5d50",
+    lineHeight: 1.32,
+    marginMm: 14,
+    sectionGapPt: 12,
+    accent: "#2c2c34",
     divider: "line",
-    dateAlign: "inline",
+    dateAlign: "right",
+    paper: "a4",
+  },
+  split: {
+    id: "split",
+    label: "Split",
+    description: "Editorial header badge with hairline-divided 2 columns",
+    font: "liberation_sans",
+    sizePt: 10,
+    lineHeight: 1.3,
+    marginMm: 15,
+    sectionGapPt: 12,
+    accent: "#2b241d",
+    divider: "line",
+    dateAlign: "right",
     paper: "a4",
   },
 };
 
-export function getTemplatePreset(id = "classic") {
-  const preset = TEMPLATE_PRESETS[id] || TEMPLATE_PRESETS.classic;
-  const { label, description, ...settings } = preset;
-  return { ...settings };
+const LEGACY_TEMPLATE_IDS = new Set(["modern", "compact"]);
+
+export function normalizeTemplateId(id) {
+  if (!id || LEGACY_TEMPLATE_IDS.has(id) || !TEMPLATE_PRESETS[id]) return "ledger";
+  return id;
 }
 
-export const DEFAULT_DESIGN = getTemplatePreset("classic");
+export const SIDEBAR_KINDS = new Set(["skills", "education", "certifications", "achievements"]);
+
+export const TEMPLATE_REGIONS = {
+  ledger: ["main"],
+  classic: ["main"],
+  exec: ["main"],
+  minimal: ["main"],
+  bold: ["main"],
+  slate: ["main", "sidebar"],
+  tight: ["main", "sidebar"],
+  margin: ["main", "sidebar"],
+  split: ["main", "sidebar"],
+};
+
+export function templateHasSidebar(templateId) {
+  return (TEMPLATE_REGIONS[normalizeTemplateId(templateId)] || ["main"]).includes("sidebar");
+}
+
+/**
+ * Resolve { main: Section[], sidebar: Section[] } for a doc + design without ever losing a section.
+ * Hidden sections are filtered only when includeHidden is false.
+ */
+export function resolveLayout(doc, design, { includeHidden = false } = {}) {
+  const all = (doc?.sections || []).filter((s) => includeHidden || !s.hidden);
+  const byId = new Map(all.map((s) => [s.id, s]));
+  const hasSidebar = templateHasSidebar(design?.id);
+  const raw = design?.layout || null;
+
+  const mainIds = [];
+  const sideIds = [];
+  const seen = new Set();
+
+  if (raw) {
+    for (const id of raw.main || []) {
+      if (byId.has(id) && !seen.has(id)) {
+        mainIds.push(id);
+        seen.add(id);
+      }
+    }
+    for (const id of raw.sidebar || []) {
+      if (byId.has(id) && !seen.has(id)) {
+        if (hasSidebar) sideIds.push(id);
+        else mainIds.push(id);
+        seen.add(id);
+      }
+    }
+  }
+
+  for (const s of all) {
+    if (seen.has(s.id)) continue;
+    if (hasSidebar && SIDEBAR_KINDS.has(s.kind)) sideIds.push(s.id);
+    else mainIds.push(s.id);
+    seen.add(s.id);
+  }
+
+  return {
+    main: mainIds.map((id) => byId.get(id)),
+    sidebar: sideIds.map((id) => byId.get(id)),
+  };
+}
+
+/** Move a section to targetRegion ("main" | "sidebar"), returning a new design.layout object. */
+export function moveSectionToRegion(doc, design, sectionId, targetRegion) {
+  const current = resolveLayout(doc, { ...design, id: "split" }, { includeHidden: true });
+  const main = current.main.map((s) => s.id).filter((id) => id !== sectionId);
+  const sidebar = current.sidebar.map((s) => s.id).filter((id) => id !== sectionId);
+  if (targetRegion === "sidebar") sidebar.push(sectionId);
+  else main.push(sectionId);
+  return { main, sidebar };
+}
+
+/** Return the region ("main" | "sidebar") currently assigned to sectionId. */
+export function getSectionRegion(doc, design, sectionId) {
+  const current = resolveLayout(doc, { ...design, id: "split" }, { includeHidden: true });
+  return current.sidebar.some((s) => s.id === sectionId) ? "sidebar" : "main";
+}
+
+export function getTemplatePreset(id = "ledger") {
+  const safeId = normalizeTemplateId(id);
+  const { label, description, atsWarning, ...settings } = TEMPLATE_PRESETS[safeId];
+  return { ...settings, bulletStyle: "disc", fitOnePage: true };
+}
+
+export const DEFAULT_DESIGN = getTemplatePreset("ledger");
 
 /**
  * Derive the preview document from the base ResumeDoc and any accepted AI edits.
- * Full edit application arrives in Phase 4; for Phase 2 this returns doc unchanged.
  */
 export function applyEdits(doc, edits = [], decisions = {}) {
   if (!doc || !edits?.length) return doc;

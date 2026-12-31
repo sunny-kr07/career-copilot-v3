@@ -3,14 +3,16 @@ import { Download, FileText, Palette, Redo2, RefreshCw, Sparkles, Undo2, Wand2 }
 import { DesignPanel } from "../../components/tailor/DesignPanel";
 import { ResumePreview } from "../../components/tailor/ResumePreview";
 import { StructureEditor } from "../../components/tailor/StructureEditor";
+import { SuggestionsPanel } from "../../components/tailor/SuggestionsPanel";
 import { PageHeader } from "../../components/workspace/PageHeader";
 import { Alert } from "../../components/ui/Alert";
 import { Button } from "../../components/ui/Button";
 import { GlassCard } from "../../components/ui/GlassCard";
 import { Tabs, tabPanelProps } from "../../components/ui/Tabs";
 import { api } from "../../lib/api";
+import { printResume } from "../../lib/printResume";
 import { cn } from "../../lib/cn";
-import { commitTailor, redoTailor, setTailor, undoTailor, useSession } from "../../lib/store";
+import { commitTailor, redoTailor, setState, setTailor, undoTailor, useSession } from "../../lib/store";
 import { DEFAULT_DESIGN, applyEdits } from "../../lib/tailor";
 import { useHealth } from "../../lib/useHealth";
 import { usePageTitle } from "../../lib/usePageTitle";
@@ -25,6 +27,7 @@ const EDITOR_TABS = [
 export default function Tailor() {
   usePageTitle("Tailor resume");
   const resume = useSession((s) => s.resume);
+  const jd = useSession((s) => s.jd);
   const tailor = useSession((s) => s.tailor);
   const { health } = useHealth();
 
@@ -32,6 +35,10 @@ export default function Tailor() {
   const [mobileView, setMobileView] = useState("edit"); // "edit" | "preview"
   const [focusTarget, setFocusTarget] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [tailorBusy, setTailorBusy] = useState(false);
+  const [tailorError, setTailorError] = useState(null);
+  const [showExport, setShowExport] = useState(false);
+  const [confirmedTrue, setConfirmedTrue] = useState(false);
   const [error, setError] = useState(null);
 
   const design = tailor.design || DEFAULT_DESIGN;
@@ -39,7 +46,25 @@ export default function Tailor() {
   const canRedo = (tailor.history?.future?.length || 0) > 0;
   const currentKey = resume ? hashInputs(resume.text, "") : null;
   const stale = tailor.doc && currentKey && tailor.sourceKey !== currentKey;
+  const editsKey = tailor.doc ? hashInputs(JSON.stringify(tailor.doc), jd || "") : null;
+  const editsStale = (tailor.edits?.length || 0) > 0 && tailor.editsKey && tailor.editsKey !== editsKey;
   const previewDoc = applyEdits(tailor.doc, tailor.edits, tailor.decisions);
+  const pendingEdits = (tailor.edits || []).filter((e) => !tailor.decisions?.[e.id]?.status).length;
+
+  const unresolvedPlaceholders = (previewDoc?.sections || [])
+    .filter((s) => !s.hidden)
+    .flatMap((s) => s.entries || [])
+    .flatMap((e) => e.lines || [])
+    .flatMap((l) => (l.text || "").match(/\[add\b[^\]]*\]/gi) || []);
+  const unplacedCount = (tailor.unplaced || []).length;
+
+  const printPdf = () => {
+    if (!previewDoc || unresolvedPlaceholders.length > 0 || !confirmedTrue) return;
+    printResume({
+      design,
+      title: previewDoc.name ? `${previewDoc.name} - Resume` : "Resume",
+    });
+  };
 
   // Keyboard undo/redo when focus is outside native text inputs.
   useEffect(() => {
@@ -81,11 +106,131 @@ export default function Tailor() {
     }
   };
 
+  const runTailor = async () => {
+    if (!tailor.doc) return;
+    if (health && !health.api_key) {
+      setTailorError("No API key found. Add GOOGLE_API_KEY to your .env file and restart the API.");
+      return;
+    }
+    setTailorBusy(true);
+    setTailorError(null);
+    try {
+      const result = await api.tailorResume(tailor.doc, jd);
+      setTailor({
+        edits: result.edits || [],
+        jdTerms: result.jd_terms || [],
+        decisions: {},
+        editsKey: hashInputs(JSON.stringify(tailor.doc), jd || ""),
+      });
+    } catch (e) {
+      setTailorError(e.message);
+    } finally {
+      setTailorBusy(false);
+    }
+  };
+
+  const handleDecision = (editId, decision) => {
+    const nextDecisions = { ...(tailor.decisions || {}) };
+    if (!decision) delete nextDecisions[editId];
+    else nextDecisions[editId] = decision;
+    setTailor({ decisions: nextDecisions });
+  };
+
   const handleFocusTarget = useCallback((target) => {
     setFocusTarget(target);
-    setTab("content");
-    setMobileView("edit");
   }, []);
+
+  const handleInlineEdit = useCallback((target, value) => {
+    const doc = tailor.doc;
+    if (!doc || !target) return;
+    if (target.type === "name") {
+      if (value === doc.name) return;
+      commitTailor({ ...doc, name: value }, tailor.unplaced);
+      return;
+    }
+    if (target.type === "contact") {
+      const nextContact = value
+        .split("|")
+        .map((part) => part.trim())
+        .filter(Boolean);
+      commitTailor({ ...doc, contact: nextContact }, tailor.unplaced);
+      return;
+    }
+    if (target.type === "section") {
+      const next = {
+        ...doc,
+        sections: doc.sections.map((s) => (s.id === target.sectionId ? { ...s, title: value } : s)),
+      };
+      commitTailor(next, tailor.unplaced);
+      return;
+    }
+    if (target.type === "entry-heading" || target.type === "entry-meta") {
+      const field = target.type === "entry-heading" ? "heading" : "meta";
+      const next = {
+        ...doc,
+        sections: doc.sections.map((s) =>
+          s.id !== target.sectionId
+            ? s
+            : {
+                ...s,
+                entries: s.entries.map((e) => (e.id === target.entryId ? { ...e, [field]: value } : e)),
+              },
+        ),
+      };
+      commitTailor(next, tailor.unplaced);
+      return;
+    }
+    if (target.type === "skills") {
+      const items = value
+        .split(/[,|•·;\n]+/)
+        .map((part) => part.trim())
+        .filter(Boolean);
+      const next = {
+        ...doc,
+        sections: doc.sections.map((s) =>
+          s.id !== target.sectionId
+            ? s
+            : {
+                ...s,
+                entries: s.entries.map((e) =>
+                  e.id !== target.entryId
+                    ? e
+                    : {
+                        ...e,
+                        lines: items.map((text, idx) => ({
+                          id: e.lines[idx]?.id || `l-${Date.now().toString(36)}-${idx}`,
+                          text,
+                        })),
+                      },
+                ),
+              },
+        ),
+      };
+      commitTailor(next, tailor.unplaced);
+      return;
+    }
+    if (target.type === "line") {
+      const next = {
+        ...doc,
+        sections: doc.sections.map((s) =>
+          s.id !== target.sectionId
+            ? s
+            : {
+                ...s,
+                entries: s.entries.map((e) =>
+                  e.id !== target.entryId
+                    ? e
+                    : {
+                        ...e,
+                        lines: e.lines.map((l) => (l.id === target.lineId ? { ...l, text: value } : l)),
+                      },
+                ),
+              },
+        ),
+      };
+      commitTailor(next, tailor.unplaced);
+    }
+  }, [tailor.doc, tailor.unplaced]);
 
   const clearFocusTarget = useCallback(() => setFocusTarget(null), []);
 
@@ -174,13 +319,66 @@ export default function Tailor() {
           <Button
             size="sm"
             icon={Download}
-            disabled
-            title="DOCX export arrives in Phase 5"
+            onClick={() => { setShowExport((v) => !v); setConfirmedTrue(false); }}
+            aria-expanded={showExport}
           >
             Download
           </Button>
         </div>
       </div>
+
+      {showExport && (
+        <GlassCard strong padded="md" className="space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold">Download your resume</h2>
+              <p className="mt-0.5 text-xs text-mocha">
+                Hidden sections are excluded. Opens your browser&apos;s print dialog on the exact preview layout (turn off browser headers/footers and enable background graphics for best results).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowExport(false)}
+              className="text-xs font-medium text-mocha hover:text-espresso"
+            >
+              Close
+            </button>
+          </div>
+
+          {unresolvedPlaceholders.length > 0 && (
+            <Alert tone="error">
+              Resolve {unresolvedPlaceholders.length} placeholder(s) before exporting: {unresolvedPlaceholders.slice(0, 3).join(", ")}
+            </Alert>
+          )}
+
+          {unplacedCount > 0 && (
+            <Alert tone="warn">
+              {unplacedCount} unplaced {unplacedCount === 1 ? "line is" : "lines are"} not in any section and will NOT be exported. Assign them in Content first if you want to keep them.
+            </Alert>
+          )}
+
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm text-espresso">
+            <input
+              type="checkbox"
+              checked={confirmedTrue}
+              onChange={(e) => setConfirmedTrue(e.target.checked)}
+              className="mt-1 size-4 accent-espresso"
+            />
+            <span>I reviewed every line and confirm all claims, tools, and numbers are true.</span>
+          </label>
+
+          <div className="flex flex-wrap gap-2.5">
+            <Button
+              size="sm"
+              icon={Download}
+              disabled={!confirmedTrue || unresolvedPlaceholders.length > 0}
+              onClick={printPdf}
+            >
+              Download PDF
+            </Button>
+          </div>
+        </GlassCard>
+      )}
 
       {error && <Alert tone="error" onDismiss={() => setError(null)}>{error}</Alert>}
       {stale && (
@@ -224,7 +422,11 @@ export default function Tailor() {
             label="Editor panels"
             value={tab}
             onChange={setTab}
-            items={EDITOR_TABS}
+            items={EDITOR_TABS.map((t) =>
+              t.id === "suggestions" && pendingEdits > 0
+                ? { ...t, label: `Suggestions (${pendingEdits})` }
+                : t,
+            )}
           />
 
           <div {...tabPanelProps("tailor-panel", tab)} className="outline-none">
@@ -232,6 +434,8 @@ export default function Tailor() {
               <StructureEditor
                 doc={tailor.doc}
                 unplaced={tailor.unplaced || []}
+                design={design}
+                onDesignChange={(nextDesign) => setTailor({ design: nextDesign })}
                 onChange={({ doc, unplaced }) => commitTailor(doc, unplaced)}
                 focusTarget={focusTarget}
                 onFocusHandled={clearFocusTarget}
@@ -239,12 +443,19 @@ export default function Tailor() {
             )}
 
             {tab === "suggestions" && (
-              <GlassCard padded="lg">
-                <h2 className="text-lg font-semibold">Suggestions</h2>
-                <p className="mt-2 text-sm text-mocha">
-                  JD-based rewrite suggestions and verification cards will appear here in Phase 4. You can edit your content and design right now.
-                </p>
-              </GlassCard>
+              <SuggestionsPanel
+                doc={tailor.doc}
+                jd={jd}
+                onJdChange={(val) => setState({ jd: val })}
+                edits={tailor.edits || []}
+                decisions={tailor.decisions || {}}
+                onGenerate={runTailor}
+                onDecision={handleDecision}
+                busy={tailorBusy}
+                error={tailorError}
+                onDismissError={() => setTailorError(null)}
+                stale={editsStale}
+              />
             )}
 
             {tab === "design" && (
@@ -262,6 +473,7 @@ export default function Tailor() {
             doc={previewDoc}
             design={design}
             onFocusTarget={handleFocusTarget}
+            onInlineEdit={handleInlineEdit}
           />
         </div>
       </div>

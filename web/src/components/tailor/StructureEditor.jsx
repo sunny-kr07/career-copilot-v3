@@ -1,19 +1,33 @@
 import { useEffect, useRef, useState } from "react";
 import { Reorder } from "motion/react";
 import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
   ArrowDown,
   ArrowUp,
+  Bold,
   ChevronDown,
   ChevronRight,
+  Copy,
   Eye,
   EyeOff,
+  Github,
   GripVertical,
+  Italic,
+  Linkedin,
+  Mail,
+  Phone,
   Plus,
+  RotateCcw,
+  SlidersHorizontal,
   Trash2,
+  Underline,
   Undo2,
   User,
 } from "lucide-react";
 import { cn } from "../../lib/cn";
+import { FONT_OPTIONS, getSectionRegion, moveSectionToRegion, templateHasSidebar } from "../../lib/tailor";
 import { Alert } from "../ui/Alert";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
@@ -45,12 +59,13 @@ function collectEntryText(entry) {
   return out;
 }
 
-export function StructureEditor({ doc, unplaced, onChange, focusTarget, onFocusHandled }) {
+export function StructureEditor({ doc, unplaced, design, onDesignChange, onChange, focusTarget, onFocusHandled }) {
   const [newSectionKind, setNewSectionKind] = useState("experience");
   const [newContact, setNewContact] = useState("");
   const [deletedStack, setDeletedStack] = useState([]); // [{ text, index }]
   const [assignTarget, setAssignTarget] = useState({}); // { [unplacedIdx]: sectionId | "__contact__" }
   const [collapsed, setCollapsed] = useState({}); // { [sectionId]: boolean }
+  const [openStyle, setOpenStyle] = useState({}); // { [sectionId]: boolean }
   const [contactOpen, setContactOpen] = useState(true);
   const unplacedRef = useRef(null);
   const fieldRefs = useRef(new Map());
@@ -119,6 +134,55 @@ export function StructureEditor({ doc, unplaced, onChange, focusTarget, onFocusH
     update({ ...doc, contact }, nextUnplaced);
   };
 
+  const CONTACT_MATCHERS = {
+    email: (c) => /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test((c || "").replace(/^(?:email|e-mail|mail)\s*[:\-]\s*/i, "").trim()),
+    phone: (c) => {
+      const s = (c || "").replace(/^(?:phone|mobile|mob|tel)\s*[:\-]\s*/i, "").trim();
+      const digits = s.replace(/\D/g, "");
+      return /^\+?\d[\d\s().\-]{8,16}\d$/.test(s) && digits.length >= 10 && digits.length <= (s.startsWith("+") ? 15 : 12);
+    },
+    linkedin: (c) => (c || "").toLowerCase().includes("linkedin.com"),
+    github: (c) => (c || "").toLowerCase().includes("github.com"),
+  };
+
+  const [profileDrafts, setProfileDrafts] = useState(() => ({
+    phone: doc.contact.find(CONTACT_MATCHERS.phone) || "",
+    email: doc.contact.find(CONTACT_MATCHERS.email) || "",
+    linkedin: doc.contact.find(CONTACT_MATCHERS.linkedin) || "",
+    github: doc.contact.find(CONTACT_MATCHERS.github) || "",
+  }));
+  const [editingProfile, setEditingProfile] = useState(null);
+
+  useEffect(() => {
+    setProfileDrafts((prev) => ({
+      phone: editingProfile === "phone" ? prev.phone : (doc.contact.find(CONTACT_MATCHERS.phone) || ""),
+      email: editingProfile === "email" ? prev.email : (doc.contact.find(CONTACT_MATCHERS.email) || ""),
+      linkedin: editingProfile === "linkedin" ? prev.linkedin : (doc.contact.find(CONTACT_MATCHERS.linkedin) || ""),
+      github: editingProfile === "github" ? prev.github : (doc.contact.find(CONTACT_MATCHERS.github) || ""),
+    }));
+  }, [doc.contact, editingProfile]);
+
+  const commitContactField = (kind, rawValue) => {
+    const value = rawValue.trim();
+    const others = doc.contact.filter((c) => !CONTACT_MATCHERS[kind](c));
+    if (!value) {
+      update({ ...doc, contact: others });
+      return;
+    }
+    const existingIdx = doc.contact.findIndex(CONTACT_MATCHERS[kind]);
+    if (existingIdx >= 0) {
+      update({ ...doc, contact: doc.contact.map((c, i) => (i === existingIdx ? value : c)) });
+    } else {
+      update({ ...doc, contact: [...doc.contact, value] });
+    }
+  };
+
+  const isDedicatedContact = (c) =>
+    CONTACT_MATCHERS.phone(c) ||
+    CONTACT_MATCHERS.email(c) ||
+    CONTACT_MATCHERS.linkedin(c) ||
+    CONTACT_MATCHERS.github(c);
+
   // --------------------------------------------------------------- sections
   const addSection = () => {
     const section = {
@@ -136,6 +200,15 @@ export function StructureEditor({ doc, unplaced, onChange, focusTarget, onFocusH
     update({ ...doc, sections });
   };
 
+  const syncLayoutOrder = (nextSections) => {
+    if (!design?.layout || !onDesignChange) return;
+    const ids = nextSections.map((s) => s.id);
+    const sideSet = new Set(design.layout.sidebar || []);
+    const main = ids.filter((id) => !sideSet.has(id));
+    const sidebar = ids.filter((id) => sideSet.has(id));
+    onDesignChange({ ...design, layout: { main, sidebar } });
+  };
+
   const moveSection = (sIdx, delta) => {
     const target = sIdx + delta;
     if (target < 0 || target >= doc.sections.length) return;
@@ -143,6 +216,7 @@ export function StructureEditor({ doc, unplaced, onChange, focusTarget, onFocusH
     const [item] = sections.splice(sIdx, 1);
     sections.splice(target, 0, item);
     update({ ...doc, sections });
+    syncLayoutOrder(sections);
   };
 
   const removeSection = (sIdx) => {
@@ -152,12 +226,55 @@ export function StructureEditor({ doc, unplaced, onChange, focusTarget, onFocusH
     update({ ...doc, sections }, [...unplaced, ...rescued]);
   };
 
-  const reorderSections = (nextSections) => update({ ...doc, sections: nextSections });
+  const duplicateSection = (sIdx) => {
+    const src = doc.sections[sIdx];
+    const clone = {
+      ...src,
+      id: nextId("s"),
+      title: `${src.title} (Copy)`,
+      entries: (src.entries || []).map((e) => ({
+        ...e,
+        id: nextId("e"),
+        lines: (e.lines || []).map((ln) => ({ ...ln, id: nextId("l") })),
+      })),
+    };
+    const sections = [...doc.sections];
+    sections.splice(sIdx + 1, 0, clone);
+    update({ ...doc, sections });
+  };
+
+  const reorderSections = (nextSections) => {
+    update({ ...doc, sections: nextSections });
+    syncLayoutOrder(nextSections);
+  };
 
   // ---------------------------------------------------------------- entries
   const addEntry = (sIdx) => {
     const sec = doc.sections[sIdx];
     const entries = [...sec.entries, { id: nextId("e"), heading: "", meta: "", lines: [] }];
+    patchSection(sIdx, { entries });
+  };
+
+  const duplicateEntry = (sIdx, eIdx) => {
+    const sec = doc.sections[sIdx];
+    const src = sec.entries[eIdx];
+    const clone = {
+      ...src,
+      id: nextId("e"),
+      lines: (src.lines || []).map((ln) => ({ ...ln, id: nextId("l") })),
+    };
+    const entries = [...sec.entries];
+    entries.splice(eIdx + 1, 0, clone);
+    patchSection(sIdx, { entries });
+  };
+
+  const moveEntry = (sIdx, eIdx, delta) => {
+    const sec = doc.sections[sIdx];
+    const target = eIdx + delta;
+    if (target < 0 || target >= sec.entries.length) return;
+    const entries = [...sec.entries];
+    const [item] = entries.splice(eIdx, 1);
+    entries.splice(target, 0, item);
     patchSection(sIdx, { entries });
   };
 
@@ -271,76 +388,125 @@ export function StructureEditor({ doc, unplaced, onChange, focusTarget, onFocusH
     <div className="space-y-4">
       {/* Top jump badge when unplaced lines exist */}
       {unplaced.length > 0 && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl bg-amber/10 px-4 py-2.5 ring-1 ring-inset ring-amber/25">
-          <span className="text-sm text-espresso">
-            <strong>{unplaced.length}</strong> unplaced {unplaced.length === 1 ? "line" : "lines"} not in any section yet
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber/20 bg-amber/[0.06] px-4 py-2 backdrop-blur-sm">
+          <span className="flex items-center gap-2 text-[13px] text-espresso">
+            <span className="size-1.5 rounded-full bg-amber" aria-hidden />
+            <span>
+              <strong className="font-semibold">{unplaced.length}</strong> unplaced {unplaced.length === 1 ? "line" : "lines"}
+            </span>
           </span>
           <button
             type="button"
             onClick={jumpToUnplaced}
-            className="rounded-full bg-white/80 px-3 py-1 text-xs font-semibold text-amber ring-1 ring-inset ring-amber/30 hover:bg-white"
+            className="rounded-full bg-white/90 px-3 py-1 text-[11px] font-medium text-espresso ring-1 ring-inset ring-sand/70 transition-colors hover:bg-white"
           >
-            Jump to unplaced
+            Review
           </button>
         </div>
       )}
 
       {/* Contact Information */}
-      <GlassCard padded="md" aria-labelledby="contact-heading">
+      <GlassCard
+        padded="none"
+        className="overflow-hidden rounded-2xl border border-white/80 bg-white/65 shadow-[0_6px_24px_-16px_rgb(43_36_29/0.18)] backdrop-blur-md"
+        aria-labelledby="contact-heading"
+      >
         <button
           type="button"
           onClick={() => setContactOpen((v) => !v)}
           aria-expanded={contactOpen}
-          className="flex w-full items-center gap-2.5 text-left"
+          className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left transition-colors hover:bg-white/40"
         >
-          {contactOpen ? <ChevronDown className="size-4 text-mocha" aria-hidden /> : <ChevronRight className="size-4 text-mocha" aria-hidden />}
-          <span className="flex size-8 items-center justify-center rounded-xl bg-white/80 text-gold shadow-inset">
-            <User className="size-4" aria-hidden />
+          {contactOpen ? <ChevronDown className="size-4 text-mocha/80" aria-hidden /> : <ChevronRight className="size-4 text-mocha/80" aria-hidden />}
+          <span className="flex size-7 items-center justify-center rounded-lg bg-ivory text-mocha ring-1 ring-inset ring-sand/60">
+            <User className="size-3.5" aria-hidden />
           </span>
-          <h2 id="contact-heading" className="text-base font-semibold">Contact Information</h2>
+          <h2 id="contact-heading" className="text-[14px] font-semibold tracking-[-0.01em] text-espresso">Contact Information</h2>
         </button>
 
         {contactOpen && (
-          <div className="mt-4 space-y-3">
+          <div className="space-y-3 border-t border-sand/50 px-3.5 pb-3.5 pt-3">
             <div>
-              <Input
+              <label htmlFor="tailor-full-name" className="mb-1 block text-[11px] font-medium uppercase tracking-[0.06em] text-mocha/80">
+                Full name
+              </label>
+              <input
+                id="tailor-full-name"
                 ref={setRef("name")}
-                label="Full name"
                 value={doc.name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Aarav Nair"
+                className="w-full rounded-xl bg-ivory/65 px-3 py-2 text-[14px] font-medium text-espresso outline-none ring-1 ring-inset ring-transparent transition-all placeholder:text-taupe/70 hover:bg-white/80 focus:bg-white focus:ring-champagne"
               />
             </div>
-            <div className="space-y-2">
-              <p className="text-xs font-medium text-mocha">Contact lines</p>
-              {doc.contact.map((line, idx) => (
-                <div key={idx} className="flex items-center gap-1.5">
-                  <input
-                    ref={setRef(`contact-${idx}`)}
-                    aria-label={`Contact line ${idx + 1}`}
-                    value={line}
-                    onChange={(e) => setContactLine(idx, e.target.value)}
-                    className="field field-focus w-full rounded-xl px-3.5 py-2 text-sm text-espresso outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => removeContactLine(idx)}
-                    aria-label={`Move contact line ${idx + 1} to unplaced`}
-                    title="Move to unplaced"
-                    className="rounded-lg p-1.5 text-mocha transition-colors hover:bg-white/70 hover:text-clay"
-                  >
-                    <Trash2 className="size-4" aria-hidden />
-                  </button>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {[
+                { key: "phone", label: "Phone", icon: Phone, placeholder: "+91 98765 43210" },
+                { key: "email", label: "Email", icon: Mail, placeholder: "you@example.com" },
+                { key: "linkedin", label: "LinkedIn", icon: Linkedin, placeholder: "linkedin.com/in/your-name" },
+                { key: "github", label: "GitHub", icon: Github, placeholder: "github.com/your-username" },
+              ].map(({ key, label, icon: IconComp, placeholder }) => (
+                <div key={key}>
+                  <label htmlFor={`tailor-contact-${key}`} className="mb-1 block text-[11px] font-medium text-mocha/80">
+                    {label}
+                  </label>
+                  <div className="flex items-center gap-2 rounded-xl bg-ivory/65 px-3 py-1.5 ring-1 ring-inset ring-transparent transition-all hover:bg-white/80 focus-within:bg-white focus-within:ring-champagne">
+                    <IconComp className="size-3.5 shrink-0 text-taupe" aria-hidden />
+                    <input
+                      id={`tailor-contact-${key}`}
+                      value={profileDrafts[key]}
+                      placeholder={placeholder}
+                      onFocus={() => setEditingProfile(key)}
+                      onChange={(e) => setProfileDrafts((prev) => ({ ...prev, [key]: e.target.value }))}
+                      onBlur={(e) => {
+                        commitContactField(key, e.target.value);
+                        setEditingProfile(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          commitContactField(key, e.currentTarget.value);
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      className="min-w-0 flex-1 bg-transparent text-[13px] text-espresso outline-none placeholder:text-taupe/70"
+                    />
+                  </div>
                 </div>
               ))}
-              <div className="flex flex-wrap gap-2 pt-1">
+            </div>
+            <div className="space-y-1.5 pt-1">
+              <p className="text-[11px] font-medium text-mocha/80">Other details (location, portfolio)</p>
+              {doc.contact.map((line, idx) =>
+                isDedicatedContact(line) ? null : (
+                  <div key={idx} className="group flex items-center gap-1.5">
+                    <input
+                      ref={setRef(`contact-${idx}`)}
+                      aria-label={`Contact line ${idx + 1}`}
+                      value={line}
+                      onChange={(e) => setContactLine(idx, e.target.value)}
+                      className="min-w-0 flex-1 rounded-xl bg-ivory/65 px-3 py-1.5 text-[13px] text-espresso outline-none ring-1 ring-inset ring-transparent transition-all hover:bg-white/80 focus:bg-white focus:ring-champagne"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeContactLine(idx)}
+                      aria-label={`Move contact line ${idx + 1} to unplaced`}
+                      title="Move to unplaced"
+                      className="rounded-lg p-1.5 text-taupe/70 transition-colors hover:bg-clay/10 hover:text-clay"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden />
+                    </button>
+                  </div>
+                ),
+              )}
+              <div className="flex flex-wrap gap-2 pt-0.5">
                 <input
                   aria-label="New contact line"
                   value={newContact}
                   onChange={(e) => setNewContact(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addContactLine(); } }}
-                  placeholder="Email, phone, city, or profile link"
-                  className="field field-focus min-w-[180px] flex-1 rounded-xl px-3.5 py-2 text-sm text-espresso outline-none"
+                  placeholder="City, website, or portfolio link"
+                  className="min-w-[180px] flex-1 rounded-xl bg-ivory/65 px-3 py-1.5 text-[13px] text-espresso outline-none ring-1 ring-inset ring-sand/60 transition-all placeholder:text-taupe/70 hover:bg-white/80 focus:bg-white focus:ring-champagne"
                 />
                 <Button size="sm" variant="glass" icon={Plus} onClick={addContactLine}>Add</Button>
               </div>
@@ -361,12 +527,15 @@ export function StructureEditor({ doc, unplaced, onChange, focusTarget, onFocusH
               className="list-none"
             >
               <GlassCard
-                padded="md"
-                className={cn(hidden && "opacity-65")}
+                padded="none"
+                className={cn(
+                  "overflow-hidden rounded-2xl border border-white/80 bg-white/65 shadow-[0_6px_24px_-16px_rgb(43_36_29/0.18)] backdrop-blur-md transition-opacity",
+                  hidden && "opacity-60",
+                )}
                 aria-labelledby={`sec-head-${section.id}`}
               >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="cursor-grab text-taupe active:cursor-grabbing" title="Drag to reorder section" aria-hidden>
+                <div className="flex items-center gap-1.5 px-3.5 py-2.5">
+                  <span className="cursor-grab text-taupe/55 hover:text-mocha active:cursor-grabbing" title="Drag to reorder section" aria-hidden>
                     <GripVertical className="size-4" />
                   </span>
                   <button
@@ -374,7 +543,7 @@ export function StructureEditor({ doc, unplaced, onChange, focusTarget, onFocusH
                     aria-expanded={!isCollapsed}
                     aria-label={isCollapsed ? `Expand ${section.title}` : `Collapse ${section.title}`}
                     onClick={() => setCollapsed((c) => ({ ...c, [section.id]: !c[section.id] }))}
-                    className="rounded-lg p-1 text-mocha hover:bg-white/70 hover:text-espresso"
+                    className="rounded-md p-1 text-mocha/80 transition-colors hover:bg-sand/45 hover:text-espresso"
                   >
                     {isCollapsed ? <ChevronRight className="size-4" aria-hidden /> : <ChevronDown className="size-4" aria-hidden />}
                   </button>
@@ -384,85 +553,224 @@ export function StructureEditor({ doc, unplaced, onChange, focusTarget, onFocusH
                     aria-label="Section title"
                     value={section.title}
                     onChange={(e) => patchSection(sIdx, { title: e.target.value })}
-                    className="field field-focus min-w-[120px] flex-1 rounded-xl px-3 py-1.5 text-sm font-semibold text-espresso outline-none"
+                    className="min-w-0 flex-1 rounded-lg bg-transparent px-2 py-1 text-[14px] font-semibold tracking-[-0.01em] text-espresso outline-none transition-colors hover:bg-white/60 focus:bg-white focus:ring-1 focus:ring-champagne"
                   />
                   <div className="flex items-center gap-0.5">
+                    {!isCollapsed && (
+                      <button
+                        type="button"
+                        aria-pressed={!!openStyle[section.id]}
+                        onClick={() => setOpenStyle((m) => ({ ...m, [section.id]: !m[section.id] }))}
+                        aria-label={`Formatting options for ${section.title}`}
+                        title="Style & layout"
+                        className={cn(
+                          "rounded-lg p-1.5 transition-colors",
+                          openStyle[section.id]
+                            ? "bg-espresso text-ivory"
+                            : "text-taupe/80 hover:bg-sand/45 hover:text-espresso",
+                        )}
+                      >
+                        <SlidersHorizontal className="size-3.5" aria-hidden />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => duplicateSection(sIdx)}
+                      aria-label={`Duplicate ${section.title}`}
+                      title="Duplicate section"
+                      className="rounded-lg p-1.5 text-taupe/80 transition-colors hover:bg-sand/45 hover:text-espresso"
+                    >
+                      <Copy className="size-3.5" aria-hidden />
+                    </button>
                     <button
                       type="button"
                       aria-pressed={hidden}
                       onClick={() => patchSection(sIdx, { hidden: !hidden })}
                       aria-label={hidden ? `Show ${section.title}` : `Hide ${section.title}`}
                       title={hidden ? "Show in resume" : "Hide from resume"}
-                      className="rounded-lg p-1.5 text-mocha transition-colors hover:bg-white/70 hover:text-espresso"
+                      className="rounded-lg p-1.5 text-taupe/80 transition-colors hover:bg-sand/45 hover:text-espresso"
                     >
-                      {hidden ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+                      {hidden ? <EyeOff className="size-3.5" aria-hidden /> : <Eye className="size-3.5" aria-hidden />}
                     </button>
                     <button
                       type="button"
                       disabled={sIdx === 0}
                       onClick={() => moveSection(sIdx, -1)}
                       aria-label={`Move ${section.title} up`}
-                      className="rounded-lg p-1.5 text-mocha transition-colors hover:bg-white/70 hover:text-espresso disabled:opacity-35"
+                      className="rounded-lg p-1.5 text-taupe/80 transition-colors hover:bg-sand/45 hover:text-espresso disabled:opacity-25"
                     >
-                      <ArrowUp className="size-4" aria-hidden />
+                      <ArrowUp className="size-3.5" aria-hidden />
                     </button>
                     <button
                       type="button"
                       disabled={sIdx === doc.sections.length - 1}
                       onClick={() => moveSection(sIdx, 1)}
                       aria-label={`Move ${section.title} down`}
-                      className="rounded-lg p-1.5 text-mocha transition-colors hover:bg-white/70 hover:text-espresso disabled:opacity-35"
+                      className="rounded-lg p-1.5 text-taupe/80 transition-colors hover:bg-sand/45 hover:text-espresso disabled:opacity-25"
                     >
-                      <ArrowDown className="size-4" aria-hidden />
+                      <ArrowDown className="size-3.5" aria-hidden />
                     </button>
                     <button
                       type="button"
                       onClick={() => removeSection(sIdx)}
                       aria-label={`Remove ${section.title} (moves its text to unplaced)`}
                       title="Remove section (moves text to unplaced)"
-                      className="rounded-lg p-1.5 text-mocha transition-colors hover:bg-white/70 hover:text-clay"
+                      className="rounded-lg p-1.5 text-taupe/80 transition-colors hover:bg-clay/10 hover:text-clay"
                     >
-                      <Trash2 className="size-4" aria-hidden />
+                      <Trash2 className="size-3.5" aria-hidden />
                     </button>
                   </div>
                 </div>
 
                 {!isCollapsed && (
-                  <div className="mt-3 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="text-xs text-mocha" htmlFor={`sec-kind-${section.id}`}>Section type</label>
-                      <select
-                        id={`sec-kind-${section.id}`}
-                        value={section.kind}
-                        onChange={(e) => patchSection(sIdx, { kind: e.target.value })}
-                        className="field rounded-full px-3 py-1 text-xs text-espresso outline-none"
-                      >
-                        {SECTION_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>{opt.label}</option>
-                        ))}
-                      </select>
-                    </div>
+                  <div className="space-y-3 border-t border-sand/50 px-3.5 pb-3.5 pt-3">
+                    {openStyle[section.id] && (
+                      <div className="space-y-2.5 rounded-xl bg-ivory/75 p-2.5 ring-1 ring-inset ring-sand/60">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <label className="text-[11px] font-medium text-mocha" htmlFor={`sec-kind-${section.id}`}>Type</label>
+                            <select
+                              id={`sec-kind-${section.id}`}
+                              value={section.kind}
+                              onChange={(e) => patchSection(sIdx, { kind: e.target.value })}
+                              className="rounded-lg bg-white px-2.5 py-1 text-[11px] text-espresso outline-none ring-1 ring-inset ring-sand/70"
+                            >
+                              {SECTION_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                              ))}
+                            </select>
+                          </div>
+                          {templateHasSidebar(design?.id) && onDesignChange && (
+                            <div className="flex items-center gap-2">
+                              <label className="text-[11px] font-medium text-mocha" htmlFor={`sec-region-${section.id}`}>Column</label>
+                              <select
+                                id={`sec-region-${section.id}`}
+                                value={getSectionRegion(doc, design, section.id)}
+                                onChange={(e) =>
+                                  onDesignChange({
+                                    ...design,
+                                    layout: moveSectionToRegion(doc, design, section.id, e.target.value),
+                                  })
+                                }
+                                className="rounded-lg bg-white px-2.5 py-1 text-[11px] text-espresso outline-none ring-1 ring-inset ring-sand/70"
+                              >
+                                <option value="main">Main</option>
+                                <option value="sidebar">Sidebar</option>
+                              </select>
+                            </div>
+                          )}
+                        </div>
+
+                    {/* Per-section text formatting toolbar (inside Style drawer) */}
+                    {(() => {
+                      const st = section.style || {};
+                      const patchStyle = (p) => patchSection(sIdx, { style: { ...st, ...p } });
+                      const hasOverride = !!(st.font || (st.sizeScale && st.sizeScale !== 1) || st.bold || st.italic || st.underline || (st.align && st.align !== "left") || st.uppercase === false || st.color);
+                      const toggleBtn = (active, onClick, label, IconComp, title) => (
+                        <button
+                          type="button"
+                          aria-pressed={!!active}
+                          aria-label={label}
+                          title={title || label}
+                          onClick={onClick}
+                          className={cn(
+                            "rounded-lg p-1.5 transition-colors ring-1 ring-inset",
+                            active
+                              ? "bg-espresso text-ivory ring-espresso"
+                              : "bg-white text-mocha ring-sand/70 hover:text-espresso",
+                          )}
+                        >
+                          <IconComp className="size-3.5" aria-hidden />
+                        </button>
+                      );
+                      return (
+                        <div className="flex flex-wrap items-center gap-1.5 border-t border-sand/50 pt-2">
+                          <select
+                            aria-label="Section font"
+                            value={st.font || ""}
+                            onChange={(e) => patchStyle({ font: e.target.value || undefined })}
+                            className="rounded-lg bg-white px-2 py-1 text-[11px] text-espresso outline-none ring-1 ring-inset ring-sand/70"
+                          >
+                            <option value="">Default font</option>
+                            {FONT_OPTIONS.map((f) => (
+                              <option key={f.value} value={f.value}>{f.label.split(" (")[0]}</option>
+                            ))}
+                          </select>
+                          <select
+                            aria-label="Section text size"
+                            value={String(st.sizeScale ?? 1)}
+                            onChange={(e) => patchStyle({ sizeScale: Number(e.target.value) })}
+                            className="rounded-lg bg-white px-2 py-1 text-[11px] text-espresso outline-none ring-1 ring-inset ring-sand/70"
+                          >
+                            {[0.85, 0.9, 0.95, 1, 1.08, 1.15, 1.25].map((scale) => (
+                              <option key={scale} value={String(scale)}>{Math.round(scale * 100)}%</option>
+                            ))}
+                          </select>
+                          {toggleBtn(st.bold, () => patchStyle({ bold: !st.bold }), "Bold section text", Bold, "Bold")}
+                          {toggleBtn(st.italic, () => patchStyle({ italic: !st.italic }), "Italic section text", Italic, "Italic")}
+                          {toggleBtn(st.underline, () => patchStyle({ underline: !st.underline }), "Underline section heading", Underline, "Underline heading")}
+                          <button
+                            type="button"
+                            aria-pressed={st.uppercase !== false}
+                            title="Uppercase section heading"
+                            onClick={() => patchStyle({ uppercase: st.uppercase === false ? true : false })}
+                            className={cn(
+                              "rounded-lg px-1.5 py-1 text-[11px] font-semibold ring-1 ring-inset transition-colors",
+                              st.uppercase !== false
+                                ? "bg-espresso text-ivory ring-espresso"
+                                : "bg-white text-mocha ring-sand/70 hover:text-espresso",
+                            )}
+                          >
+                            AA
+                          </button>
+                          {toggleBtn((st.align || "left") === "left", () => patchStyle({ align: "left" }), "Align left", AlignLeft)}
+                          {toggleBtn(st.align === "center", () => patchStyle({ align: "center" }), "Align center", AlignCenter)}
+                          {toggleBtn(st.align === "right", () => patchStyle({ align: "right" }), "Align right", AlignRight)}
+                          <label className="ml-0.5 flex items-center gap-1 rounded-lg bg-white px-1.5 py-0.5 text-[11px] text-mocha ring-1 ring-inset ring-sand/70" title="Section heading colour">
+                            <input
+                              type="color"
+                              aria-label="Section heading colour"
+                              value={st.color || "#2b241d"}
+                              onChange={(e) => patchStyle({ color: e.target.value })}
+                              className="size-4 cursor-pointer border-0 bg-transparent p-0"
+                            />
+                          </label>
+                          {hasOverride && (
+                            <button
+                              type="button"
+                              onClick={() => patchSection(sIdx, { style: null })}
+                              title="Reset section formatting"
+                              className="ml-auto rounded-lg p-1 text-mocha hover:bg-white hover:text-espresso"
+                            >
+                              <RotateCcw className="size-3.5" aria-hidden />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
+                      </div>
+                    )}
 
                     <Reorder.Group
                       axis="y"
                       values={section.entries}
                       onReorder={(nextEntries) => reorderEntries(sIdx, nextEntries)}
-                      className="space-y-3"
+                      className="space-y-2.5"
                     >
                       {section.entries.map((entry, eIdx) => (
-                        <Reorder.Item key={entry.id} value={entry} className="list-none rounded-2xl bg-white/45 p-3 ring-1 ring-inset ring-white/70">
-                          <div className="flex items-start gap-1.5">
-                            <span className="mt-2 cursor-grab text-taupe active:cursor-grabbing" title="Drag to reorder entry" aria-hidden>
+                        <Reorder.Item key={entry.id} value={entry} className="list-none rounded-xl bg-white/55 p-2.5 ring-1 ring-inset ring-sand/45 transition-colors hover:bg-white/75">
+                          <div className="flex items-start gap-1">
+                            <span className="mt-1.5 cursor-grab text-taupe/50 hover:text-mocha active:cursor-grabbing" title="Drag to reorder entry" aria-hidden>
                               <GripVertical className="size-3.5" />
                             </span>
-                            <div className="grid flex-1 gap-2 sm:grid-cols-2">
+                            <div className="grid flex-1 gap-1.5 sm:grid-cols-2">
                               <input
                                 ref={setRef(`eh-${entry.id}`)}
                                 aria-label="Entry heading"
                                 value={entry.heading}
                                 onChange={(e) => patchEntry(sIdx, eIdx, { heading: e.target.value })}
                                 placeholder="Role, project, or degree"
-                                className="field field-focus rounded-xl px-3 py-1.5 text-sm font-medium text-espresso outline-none"
+                                className="rounded-lg bg-transparent px-2 py-1 text-[13.5px] font-medium text-espresso outline-none transition-colors placeholder:text-taupe/65 hover:bg-ivory/70 focus:bg-white focus:ring-1 focus:ring-champagne"
                               />
                               <input
                                 ref={setRef(`em-${entry.id}`)}
@@ -470,18 +778,47 @@ export function StructureEditor({ doc, unplaced, onChange, focusTarget, onFocusH
                                 value={entry.meta}
                                 onChange={(e) => patchEntry(sIdx, eIdx, { meta: e.target.value })}
                                 placeholder="Company, dates, location"
-                                className="field field-focus rounded-xl px-3 py-1.5 text-sm text-mocha outline-none"
+                                className="rounded-lg bg-transparent px-2 py-1 text-[13px] text-mocha outline-none transition-colors placeholder:text-taupe/65 hover:bg-ivory/70 focus:bg-white focus:ring-1 focus:ring-champagne"
                               />
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => removeEntry(sIdx, eIdx)}
-                              aria-label="Remove entry (moves text to unplaced)"
-                              title="Remove entry (moves text to unplaced)"
-                              className="rounded-lg p-1.5 text-mocha transition-colors hover:bg-white/70 hover:text-clay"
-                            >
-                              <Trash2 className="size-3.5" aria-hidden />
-                            </button>
+                            <div className="flex shrink-0 items-center gap-0.5 pt-0.5">
+                              <button
+                                type="button"
+                                onClick={() => duplicateEntry(sIdx, eIdx)}
+                                aria-label="Duplicate entry"
+                                title="Duplicate entry"
+                                className="rounded-md p-1 text-taupe/70 transition-colors hover:bg-sand/45 hover:text-espresso"
+                              >
+                                <Copy className="size-3.5" aria-hidden />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={eIdx === 0}
+                                onClick={() => moveEntry(sIdx, eIdx, -1)}
+                                aria-label="Move entry up"
+                                className="rounded-md p-1 text-taupe/70 transition-colors hover:bg-sand/45 hover:text-espresso disabled:opacity-25"
+                              >
+                                <ArrowUp className="size-3.5" aria-hidden />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={eIdx === section.entries.length - 1}
+                                onClick={() => moveEntry(sIdx, eIdx, 1)}
+                                aria-label="Move entry down"
+                                className="rounded-md p-1 text-taupe/70 transition-colors hover:bg-sand/45 hover:text-espresso disabled:opacity-25"
+                              >
+                                <ArrowDown className="size-3.5" aria-hidden />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => removeEntry(sIdx, eIdx)}
+                                aria-label="Remove entry (moves text to unplaced)"
+                                title="Remove entry (moves text to unplaced)"
+                                className="rounded-md p-1 text-taupe/70 transition-colors hover:bg-clay/10 hover:text-clay"
+                              >
+                                <Trash2 className="size-3.5" aria-hidden />
+                              </button>
+                            </div>
                           </div>
 
                           {section.kind === "skills" ? (
@@ -550,12 +887,12 @@ export function StructureEditor({ doc, unplaced, onChange, focusTarget, onFocusH
                             axis="y"
                             values={entry.lines}
                             onReorder={(nextLines) => reorderLines(sIdx, eIdx, nextLines)}
-                            className="mt-2.5 space-y-2"
+                            className="mt-2 space-y-1.5"
                           >
                             {entry.lines.map((line, lIdx) => (
-                              <Reorder.Item key={line.id} value={line} className="list-none space-y-1">
-                                <div className="flex items-start gap-1.5">
-                                  <span className="mt-2 cursor-grab text-taupe/80 active:cursor-grabbing" title="Drag to reorder line" aria-hidden>
+                              <Reorder.Item key={line.id} value={line} className="group/line list-none">
+                                <div className="flex items-start gap-1">
+                                  <span className="mt-2 cursor-grab text-taupe/45 hover:text-mocha active:cursor-grabbing" title="Drag to reorder line" aria-hidden>
                                     <GripVertical className="size-3.5" />
                                   </span>
                                   <textarea
@@ -565,15 +902,15 @@ export function StructureEditor({ doc, unplaced, onChange, focusTarget, onFocusH
                                     value={line.text}
                                     onChange={(e) => setLineText(sIdx, eIdx, lIdx, e.target.value)}
                                     placeholder="Resume line or bullet…"
-                                    className="field field-focus flex-1 resize-y rounded-xl px-3 py-1.5 text-sm leading-relaxed text-espresso outline-none"
+                                    className="flex-1 resize-y rounded-lg bg-ivory/50 px-2.5 py-1.5 text-[13px] leading-relaxed text-espresso outline-none ring-1 ring-inset ring-transparent transition-all placeholder:text-taupe/65 hover:bg-ivory/90 focus:bg-white focus:ring-champagne"
                                   />
-                                  <div className="flex shrink-0 flex-col items-center gap-0.5 pt-0.5">
+                                  <div className="flex shrink-0 flex-col items-center gap-0.5 pt-0.5 opacity-60 transition-opacity group-hover/line:opacity-100 focus-within:opacity-100">
                                     <button
                                       type="button"
                                       disabled={lIdx === 0}
                                       onClick={() => moveLine(sIdx, eIdx, lIdx, -1)}
                                       aria-label="Move line up"
-                                      className="rounded p-1 text-mocha hover:bg-white/70 hover:text-espresso disabled:opacity-35"
+                                      className="rounded p-0.5 text-taupe hover:bg-sand/45 hover:text-espresso disabled:opacity-25"
                                     >
                                       <ArrowUp className="size-3" aria-hidden />
                                     </button>
@@ -582,7 +919,7 @@ export function StructureEditor({ doc, unplaced, onChange, focusTarget, onFocusH
                                       disabled={lIdx === entry.lines.length - 1}
                                       onClick={() => moveLine(sIdx, eIdx, lIdx, 1)}
                                       aria-label="Move line down"
-                                      className="rounded p-1 text-mocha hover:bg-white/70 hover:text-espresso disabled:opacity-35"
+                                      className="rounded p-0.5 text-taupe hover:bg-sand/45 hover:text-espresso disabled:opacity-25"
                                     >
                                       <ArrowDown className="size-3" aria-hidden />
                                     </button>
@@ -591,20 +928,20 @@ export function StructureEditor({ doc, unplaced, onChange, focusTarget, onFocusH
                                       onClick={() => removeLine(sIdx, eIdx, lIdx)}
                                       aria-label="Move line to unplaced"
                                       title="Move line to unplaced"
-                                      className="rounded p-1 text-mocha hover:bg-white/70 hover:text-clay"
+                                      className="rounded p-0.5 text-taupe hover:bg-clay/10 hover:text-clay"
                                     >
                                       <Trash2 className="size-3" aria-hidden />
                                     </button>
                                   </div>
                                 </div>
                                 {doc.sections.length > 1 && (
-                                  <div className="flex justify-end pr-6">
+                                  <div className="mt-0.5 flex justify-end pr-6 opacity-0 transition-opacity group-hover/line:opacity-100 focus-within:opacity-100">
                                     <label className="sr-only" htmlFor={`move-${line.id}`}>Move line to another section</label>
                                     <select
                                       id={`move-${line.id}`}
                                       value={section.id}
                                       onChange={(e) => moveLineToSection(sIdx, eIdx, lIdx, e.target.value)}
-                                      className="rounded-full bg-white/50 px-2.5 py-0.5 text-[11px] text-mocha outline-none ring-1 ring-inset ring-sand/80"
+                                      className="rounded-md bg-transparent px-1.5 py-0.5 text-[10.5px] text-taupe outline-none transition-colors hover:bg-ivory hover:text-espresso focus:bg-white focus:text-espresso focus:ring-1 focus:ring-sand/70"
                                     >
                                       {doc.sections.map((target) => (
                                         <option key={target.id} value={target.id}>
@@ -618,10 +955,15 @@ export function StructureEditor({ doc, unplaced, onChange, focusTarget, onFocusH
                             ))}
                           </Reorder.Group>
 
-                          <div className="mt-2">
-                            <Button size="sm" variant="ghost" icon={Plus} onClick={() => addLine(sIdx, eIdx)}>
+                          <div className="mt-1.5 pl-4">
+                            <button
+                              type="button"
+                              onClick={() => addLine(sIdx, eIdx)}
+                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium text-mocha/80 transition-colors hover:bg-ivory hover:text-espresso"
+                            >
+                              <Plus className="size-3" aria-hidden />
                               Add line
-                            </Button>
+                            </button>
                           </div>
                           </>
                           )}
@@ -629,9 +971,14 @@ export function StructureEditor({ doc, unplaced, onChange, focusTarget, onFocusH
                       ))}
                     </Reorder.Group>
 
-                    <Button size="sm" variant="glass" icon={Plus} onClick={() => addEntry(sIdx)}>
+                    <button
+                      type="button"
+                      onClick={() => addEntry(sIdx)}
+                      className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[12.5px] font-medium text-mocha transition-colors hover:bg-white/75 hover:text-espresso"
+                    >
+                      <Plus className="size-3.5" aria-hidden />
                       Add entry
-                    </Button>
+                    </button>
                   </div>
                 )}
               </GlassCard>
@@ -641,33 +988,37 @@ export function StructureEditor({ doc, unplaced, onChange, focusTarget, onFocusH
       </Reorder.Group>
 
       {/* Add Section */}
-      <GlassCard padded="md">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <label htmlFor="new-section-kind" className="text-sm font-medium text-espresso">Add section</label>
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-dashed border-sand/80 bg-white/40 px-4 py-2.5 backdrop-blur-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="new-section-kind" className="text-[13px] font-medium text-mocha">Add section</label>
           <select
             id="new-section-kind"
             value={newSectionKind}
             onChange={(e) => setNewSectionKind(e.target.value)}
-            className="field rounded-full px-3.5 py-1.5 text-sm text-espresso outline-none"
+            className="rounded-lg bg-white/85 px-2.5 py-1 text-[13px] text-espresso outline-none ring-1 ring-inset ring-sand/70 transition-colors hover:bg-white"
           >
             {SECTION_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>{opt.label}</option>
             ))}
           </select>
-          <Button size="sm" variant="glass" icon={Plus} onClick={addSection}>Add</Button>
         </div>
-      </GlassCard>
+        <Button size="sm" variant="glass" icon={Plus} onClick={addSection}>Add</Button>
+      </div>
 
       {/* Unplaced lines at the BOTTOM of the Content tab */}
       {(unplaced.length > 0 || deletedStack.length > 0) && (
         <div ref={unplacedRef} id="unplaced-section" className="scroll-mt-24">
-          <GlassCard strong padded="md" aria-labelledby="unplaced-heading">
+          <GlassCard
+            padded="md"
+            className="rounded-2xl border border-white/80 bg-white/65 shadow-[0_6px_24px_-16px_rgb(43_36_29/0.18)] backdrop-blur-md"
+            aria-labelledby="unplaced-heading"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 id="unplaced-heading" className="text-base font-semibold">
+                <h2 id="unplaced-heading" className="text-[14px] font-semibold tracking-[-0.01em] text-espresso">
                   Unplaced lines {unplaced.length > 0 && <Badge tone="amber" className="ml-1.5 align-middle">{unplaced.length}</Badge>}
                 </h2>
-                <p className="mt-0.5 text-xs text-mocha">
+                <p className="mt-0.5 text-[12px] text-mocha/85">
                   Not included in exported resumes. Assign a line to keep it, or delete it explicitly.
                 </p>
               </div>
@@ -679,17 +1030,17 @@ export function StructureEditor({ doc, unplaced, onChange, focusTarget, onFocusH
             </div>
 
             {unplaced.length > 0 && (
-              <ul className="mt-3 space-y-2.5">
+              <ul className="mt-3 space-y-2">
                 {unplaced.map((text, idx) => (
-                  <li key={`${idx}-${text.slice(0, 16)}`} className="rounded-2xl bg-white/60 p-3 ring-1 ring-inset ring-sand">
-                    <p className="text-sm text-espresso">{text}</p>
-                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <li key={`${idx}-${text.slice(0, 16)}`} className="rounded-xl bg-ivory/70 p-2.5 ring-1 ring-inset ring-sand/55">
+                    <p className="text-[13px] leading-relaxed text-espresso">{text}</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
                       <label className="sr-only" htmlFor={`assign-${idx}`}>Move line to</label>
                       <select
                         id={`assign-${idx}`}
                         value={assignTarget[idx] || doc.sections[0]?.id || "__contact__"}
                         onChange={(e) => setAssignTarget((m) => ({ ...m, [idx]: e.target.value }))}
-                        className="field rounded-full px-3 py-1 text-xs text-espresso outline-none"
+                        className="rounded-lg bg-white px-2.5 py-1 text-[11.5px] text-espresso outline-none ring-1 ring-inset ring-sand/70"
                       >
                         <option value="__contact__">Contact Information</option>
                         {doc.sections.map((s) => (

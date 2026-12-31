@@ -32,12 +32,115 @@ def _is_handle_like(text: str) -> bool:
     return bool(_HANDLE_TOKEN_RE.search(text or ""))
 
 
+_PUA_ICON_RE = re.compile(r"[\uE000-\uF8FF]+")
+_CONTACT_SEP_RE = re.compile(r"[|•·;]+")
+_EMAIL_EXTRACT_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_LINKEDIN_EXTRACT_RE = re.compile(r"(?:https?://)?(?:www\.)?linkedin\.com/in/[A-Za-z0-9_%\-]+/?", re.I)
+_GITHUB_EXTRACT_RE = re.compile(r"(?:https?://)?(?:www\.)?github\.com/[A-Za-z0-9_.-]+/?", re.I)
+_PHONE_EXTRACT_RE = re.compile(r"(?<![A-Za-z0-9])(?:\+|\()?\d[\d\s().\-]{8,16}\d(?![A-Za-z0-9])")
+
+
+def _extract_phone(text: str) -> str | None:
+    """Return the first valid phone number in text (handles 10-digit, +91, spaced, dashed)."""
+    for m in _PHONE_EXTRACT_RE.finditer(text or ""):
+        raw = m.group(0).strip()
+        # Reject date ranges like "2022 - 2026" or ISO dates like "2026-04-01"
+        if re.fullmatch(r"(?:19|20)\d{2}\s*[-/–]\s*(?:19|20)\d{2}", raw):
+            continue
+        if re.fullmatch(r"(?:19|20)\d{2}-\d{2}-\d{2}", raw):
+            continue
+        if re.fullmatch(r"\d{2}\s*/\s*\d{4}\s*-\s*\d{2}\s*/\s*\d{4}", raw):
+            continue
+        digits = re.sub(r"\D", "", raw)
+        max_digits = 15 if raw.startswith("+") else 12
+        if 10 <= len(digits) <= max_digits:
+            return raw
+    return None
+
+
+def extract_contact_details(text: str) -> dict[str, str]:
+    """Deterministically extract phone, email, LinkedIn, and GitHub from raw resume text."""
+    cleaned = _PUA_ICON_RE.sub(" ", text or "")
+    out: dict[str, str] = {}
+
+    email = _EMAIL_EXTRACT_RE.search(cleaned)
+    if email:
+        out["email"] = email.group(0).strip()
+
+    linkedin = _LINKEDIN_EXTRACT_RE.search(cleaned)
+    if linkedin:
+        out["linkedin"] = re.sub(r"^https?://(?:www\.)?", "", linkedin.group(0).rstrip("/"), flags=re.I)
+
+    github = _GITHUB_EXTRACT_RE.search(cleaned)
+    if github:
+        candidate = re.sub(r"^https?://(?:www\.)?", "", github.group(0).rstrip("/"), flags=re.I)
+        if "/" in candidate and not candidate.lower().endswith("github.com"):
+            out["github"] = candidate
+
+    phone = _extract_phone(cleaned)
+    if phone:
+        out["phone"] = phone
+
+    return out
+
+
+def _contact_norm(kind: str, value: str) -> str:
+    if kind == "phone":
+        return re.sub(r"\D", "", value)
+    return re.sub(r"^https?://(?:www\.)?", "", value.strip().rstrip("/"), flags=re.I).lower()
+
+
+def _is_standalone_contact(kind: str, item: str) -> bool:
+    s = item.strip()
+    if kind == "email":
+        return bool(re.fullmatch(_EMAIL_EXTRACT_RE.pattern, s))
+    if kind == "phone":
+        return _extract_phone(s) == s
+    if kind == "linkedin":
+        return "linkedin.com/in/" in s.lower()
+    if kind == "github":
+        return "github.com/" in s.lower()
+    return False
+
+
+def merge_extracted_contacts(contact: list[str], resume_text: str) -> list[str]:
+    """Ensure phone, email, LinkedIn, and GitHub found in resume_text are standalone items in contact."""
+    extracted = extract_contact_details(resume_text)
+    if not extracted:
+        return contact
+
+    result = list(contact)
+    # Remove labels/embedded tokens like "Phone: +91 9876543210" or combined "phone email" strings
+    # by ensuring each extracted contact value appears cleanly as its own standalone item.
+    for kind in ("phone", "email", "linkedin", "github"):
+        val = extracted.get(kind)
+        if not val:
+            continue
+        if any(_is_standalone_contact(kind, c) for c in result):
+            continue
+        # Strip the extracted token out of any combined contact item so it isn't duplicated.
+        cleaned_result: list[str] = []
+        for item in result:
+            if kind == "email":
+                item = _EMAIL_EXTRACT_RE.sub("", item)
+            elif kind == "phone":
+                item = item.replace(val, "")
+                item = re.sub(r"\b(?:phone|mobile|mob|tel|call)\s*[:\-]?\s*$", "", item, flags=re.I)
+            item = re.sub(r"^(?:phone|mobile|mob|email|e-mail|mail|tel)\s*[:\-]\s*", "", item.strip(), flags=re.I)
+            item = re.sub(r"\s+", " ", item).strip(" |•·,-")
+            if item:
+                cleaned_result.append(item)
+        result = cleaned_result + [val]
+    return result
+
+
 def clean_contact_line(line: str) -> str:
     """Remove a stray standalone 'in' LinkedIn-icon token next to a profile handle in contact lines.
 
     Never modifies 'linkedin.com/in/name', 'Bachelor in Science', or any non-contact text.
     """
-    raw = (line or "").strip()
+    raw = _PUA_ICON_RE.sub(" ", (line or "")).strip()
+    raw = strip_leading_bullet(raw)
     if not raw:
         return ""
     if "|" in raw:
@@ -54,6 +157,37 @@ def clean_contact_line(line: str) -> str:
                 kept.append(cleaned_seg)
         return " | ".join(kept)
     return _strip_in_next_to_handle(raw)
+
+
+def split_contact_items(raw_lines: list[str]) -> list[str]:
+    """Split contact lines into clean individual items (phone, email, LinkedIn, GitHub, location)."""
+    parts: list[str] = []
+    for raw in raw_lines:
+        cleaned = _PUA_ICON_RE.sub(" ", (raw or "")).strip()
+        cleaned = strip_leading_bullet(cleaned)
+        if not cleaned:
+            continue
+        for chunk in _CONTACT_SEP_RE.split(cleaned):
+            item = re.sub(r"\s+", " ", chunk).strip()
+            if item:
+                parts.append(item)
+
+    result: list[str] = []
+    seen: set[str] = set()
+    for idx, item in enumerate(parts):
+        if item == "in":
+            prev_item = parts[idx - 1] if idx > 0 else ""
+            next_item = parts[idx + 1] if idx + 1 < len(parts) else ""
+            if _is_handle_like(prev_item) or _is_handle_like(next_item):
+                continue
+        item = _strip_in_next_to_handle(item)
+        if not item:
+            continue
+        key = item.lower()
+        if key not in seen:
+            seen.add(key)
+            result.append(item)
+    return result
 
 
 def _strip_in_next_to_handle(text: str) -> str:
@@ -285,19 +419,9 @@ def build_doc_from_plan(lines: list[str], plan: _StructurePlan) -> StructureResu
                 out.append(text)
         return out
 
-    name = take_one(plan.name_line)
+    name = strip_leading_bullet(_PUA_ICON_RE.sub(" ", take_one(plan.name_line)))
     raw_contact = take_many(plan.contact_lines)
-    contact: list[str] = []
-    for idx, c in enumerate(raw_contact):
-        cleaned_c = clean_contact_line(c)
-        # Handle a standalone "in" contact line right next to a profile handle line.
-        if cleaned_c == "in":
-            prev_c = raw_contact[idx - 1] if idx > 0 else ""
-            next_c = raw_contact[idx + 1] if idx + 1 < len(raw_contact) else ""
-            if _is_handle_like(prev_c) or _is_handle_like(next_c):
-                continue
-        if cleaned_c:
-            contact.append(cleaned_c)
+    contact = split_contact_items(raw_contact)
 
     sections: list[Section] = []
     sec_seq = 0
@@ -398,6 +522,7 @@ def structure_resume(resume_text: str, max_attempts: int = 2) -> StructureResult
         error_cls=StructureError,
     )
     result = build_doc_from_plan(lines, plan)
+    result.doc.contact = merge_extracted_contacts(result.doc.contact, resume_text)
     # For skills entries that had NO real separators (single multi-word item), let the model
     # propose a split and accept it strictly if joining equals the original ignoring whitespace.
     for sec in result.doc.sections:

@@ -53,6 +53,20 @@ separately.
 -   Get resume bullet-point improvement suggestions grounded in the
     experience provided.
 
+### Resume tailor
+
+-   Structure an uploaded resume into editable sections without silently
+    dropping lines (unplaced lines are surfaced for review).
+-   Edit content, contact info, skills, and per-section formatting inline
+    with live preview across 9 original templates and strict 1-page
+    print-to-PDF export.
+-   Paste a job description to generate rewrite-only suggestions checked
+    for unsupported numbers, tools, exaggerated strength words, and
+    unresolved placeholders.
+-   Session-only browser state — resume text is sent to the configured AI
+    model only when structuring or tailoring, and is never stored on the
+    backend.
+
 ### Application writing
 
 -   Draft a job-specific cover letter using the resume and job
@@ -141,6 +155,9 @@ separately.
   `GET`    `/api/health`              Health and configuration status
   `POST`   `/api/parse`               Parse an uploaded resume
   `POST`   `/api/analyze`             Analyze resume against a job description
+  `POST`   `/api/resume/structure`    Structure resume text into editable sections
+  `POST`   `/api/tailor`              Generate verified rewrite-only resume suggestions
+  `POST`   `/api/resume/export`       Build a DOCX export of a tailored resume
   `POST`   `/api/letter`              Generate a tailored cover letter
   `POST`   `/api/letter/check`        Check letter claims
   `POST`   `/api/coach/suggestions`   Get coaching suggestions

@@ -59,7 +59,7 @@ def test_wrapped_bullets_and_all_sections_placed():
     res = build_doc_from_plan(lines, plan)
     assert res.unplaced == []
     assert res.doc.name == "Aarav Nair"
-    assert res.doc.contact == ["aarav@example.com | Bengaluru"]
+    assert res.doc.contact == ["aarav@example.com", "Bengaluru"]
     exp = res.doc.sections[0]
     assert exp.kind == "experience"
     assert exp.title == "Work Experience"
@@ -335,3 +335,68 @@ def test_heading_without_connector_is_not_merged():
     entry = res.doc.sections[0].entries[0]
     assert entry.heading == "AWS Cloud Practitioner"
     assert entry.meta == "Amazon Web Services"
+
+
+def test_split_contact_items_handles_mixed_separators_and_pua_icons():
+    from core.structure import split_contact_items
+
+    raw = [
+        "\uf095 +91 98765 43210 • \uf0e0 alex@example.com · in linkedin.com/in/alex-morgan",
+        "in | github.com/alex-morgan | Pune, India",
+        "alex@example.com",  # duplicate
+    ]
+    assert split_contact_items(raw) == [
+        "+91 98765 43210",
+        "alex@example.com",
+        "linkedin.com/in/alex-morgan",
+        "github.com/alex-morgan",
+        "Pune, India",
+    ]
+
+
+def test_extract_contact_details_and_merge():
+    from core.structure import extract_contact_details, merge_extracted_contacts
+
+    text = (
+        "Alex Morgan\n"
+        "Bengaluru, India | +91 98765 43210 | alex.morgan@example.com\n"
+        "https://www.linkedin.com/in/alex-morgan/ | https://github.com/alexm-dev\n"
+        "Education: B.Tech 2020 - 2024\n"
+    )
+    found = extract_contact_details(text)
+    assert found == {
+        "email": "alex.morgan@example.com",
+        "phone": "+91 98765 43210",
+        "linkedin": "linkedin.com/in/alex-morgan",
+        "github": "github.com/alexm-dev",
+    }
+    merged = merge_extracted_contacts(["Bengaluru, India"], text)
+    assert merged == [
+        "Bengaluru, India",
+        "+91 98765 43210",
+        "alex.morgan@example.com",
+        "linkedin.com/in/alex-morgan",
+        "github.com/alexm-dev",
+    ]
+    # Re-merging should not duplicate anything
+    assert merge_extracted_contacts(merged, text) == merged
+
+
+def test_phone_and_email_formats_and_combined_contact_line():
+    from core.structure import extract_contact_details, merge_extracted_contacts
+
+    for phone in ("9876543210", "+91 9876543210", "+91-98765-43210", "(555) 123-4567"):
+        res = extract_contact_details(f"Alex\n{phone}\nalex@example.com\n2022 - 2026\n")
+        assert res["phone"] == phone, f"Failed for {phone}: {res}"
+        assert res["email"] == "alex@example.com"
+
+    # Year ranges alone must never be misread as phone numbers
+    assert "phone" not in extract_contact_details("B.Tech 2022 - 2026\nIntern 03 / 2026 - 04 / 2026")
+
+    # Combined/labeled contact string must be broken into standalone items
+    merged = merge_extracted_contacts(
+        ["Phone: +91 9876543210 Email: alex@example.com"],
+        "Phone: +91 9876543210 Email: alex@example.com",
+    )
+    assert "+91 9876543210" in merged
+    assert "alex@example.com" in merged

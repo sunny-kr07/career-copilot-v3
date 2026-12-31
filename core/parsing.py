@@ -139,10 +139,41 @@ def _page_text(page) -> str:
     return "\n".join(t for t in out if t.strip())
 
 
+def _extract_profile_links(page, page_text: str) -> list[str]:
+    """Extract hidden mailto/LinkedIn/GitHub hyperlink URLs not already present in page text."""
+    links = getattr(page, "hyperlinks", None) or []
+    low_text = (page_text or "").lower()
+    found: list[str] = []
+    seen: set[str] = set()
+    for link in links:
+        uri = str(link.get("uri") or "").strip()
+        if not uri:
+            continue
+        low = uri.lower()
+        if low.startswith("mailto:"):
+            addr = uri[7:].split("?", 1)[0].strip()
+            if addr and addr.lower() not in low_text and addr.lower() not in seen:
+                seen.add(addr.lower())
+                found.append(addr)
+        elif "linkedin.com/in/" in low or "github.com/" in low:
+            clean = uri.rstrip("/")
+            norm = re.sub(r"^https?://(?:www\.)?", "", clean, flags=re.I).lower()
+            if norm not in low_text and norm not in seen:
+                seen.add(norm)
+                found.append(clean)
+    return found
+
+
 def _read_pdf(data: bytes) -> str:
     try:
         with pdfplumber.open(io.BytesIO(data)) as pdf:
-            pages = [_page_text(page) for page in pdf.pages]
+            pages = []
+            for page in pdf.pages:
+                text = _page_text(page)
+                extra_links = _extract_profile_links(page, text)
+                if extra_links:
+                    text = text + "\n" + " | ".join(extra_links)
+                pages.append(text)
     except Exception as e:
         raise ParseError(f"Could not read this PDF: {e}") from e
     return "\n".join(pages)

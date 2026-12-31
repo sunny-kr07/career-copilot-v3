@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { DEFAULT_DESIGN } from "./tailor";
+import { DEFAULT_DESIGN, normalizeTemplateId } from "./tailor";
 
 /**
  * Tiny session store. State lives in memory and is mirrored to sessionStorage so a refresh
@@ -52,7 +52,11 @@ function load() {
         tailor: {
           ...base.tailor,
           ...saved.tailor,
-          design: { ...base.tailor.design, ...(saved.tailor?.design || {}) },
+          design: {
+            ...base.tailor.design,
+            ...(saved.tailor?.design || {}),
+            id: normalizeTemplateId(saved.tailor?.design?.id),
+          },
           history: {
             past: Array.isArray(saved.tailor?.history?.past) ? saved.tailor.history.past : [],
             future: Array.isArray(saved.tailor?.history?.future) ? saved.tailor.history.future : [],

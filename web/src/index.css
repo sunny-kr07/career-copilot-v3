@@ -1,5 +1,70 @@
 @import "tailwindcss";
 
+/* Shipped resume fonts (with licences in web/public/fonts/). Indian scripts are not covered. */
+@font-face {
+  font-family: "Carlito";
+  src: url("/fonts/Carlito-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Carlito";
+  src: url("/fonts/Carlito-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Carlito";
+  src: url("/fonts/Carlito-Italic.ttf") format("truetype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Liberation Sans";
+  src: url("/fonts/LiberationSans-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Liberation Sans";
+  src: url("/fonts/LiberationSans-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Liberation Sans";
+  src: url("/fonts/LiberationSans-Italic.ttf") format("truetype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Liberation Serif";
+  src: url("/fonts/LiberationSerif-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Liberation Serif";
+  src: url("/fonts/LiberationSerif-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Liberation Serif";
+  src: url("/fonts/LiberationSerif-Italic.ttf") format("truetype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
 @theme {
   --font-sans: "Inter", ui-sans-serif, -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   --font-display: "Inter Tight", "Inter", ui-sans-serif, -apple-system, "SF Pro Display", system-ui, sans-serif;
@@ -136,3 +201,56 @@
 }
 .range-thumb:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--color-gold); outline-offset: 3px; }
 .range-thumb:focus-visible::-moz-range-thumb { outline: 2px solid var(--color-gold); outline-offset: 3px; }
+
+/* Dedicated print-to-PDF portal: hidden on screen, sole content printed at 100% scale */
+.resume-print-portal {
+  display: none;
+}
+
+@media print {
+  html, body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  #root {
+    display: none !important;
+  }
+  .resume-print-portal {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .resume-print-portal * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  /* For single-margin templates, @page supplies the exact margins so page 2+ matches page 1 */
+  .resume-print-portal[data-bleed="false"] .resume-print-inner > div {
+    padding: 0 !important;
+  }
+  .resume-print-portal h2,
+  .resume-print-portal h3 {
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+  .resume-print-portal .resume-entry {
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+  .resume-print-portal li {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  .resume-print-portal a {
+    color: inherit !important;
+    text-decoration: none !important;
+  }
+}

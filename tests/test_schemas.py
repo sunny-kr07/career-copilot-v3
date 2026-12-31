@@ -34,3 +34,13 @@ def test_analysis_builds_and_scores():
         summary="Strong fit with one gap.",
     )
     assert a.overall_score == 100
+
+
+def test_design_settings_template_ids_and_legacy_mapping():
+    from core.tailor_schemas import DesignSettings
+
+    assert DesignSettings().id == "ledger"
+    for tid in ("ledger", "slate", "tight", "margin", "split", "classic", "exec", "minimal", "bold"):
+        assert DesignSettings(id=tid).id == tid
+    for old_id in ("modern", "compact"):
+        assert DesignSettings(id=old_id).id == "ledger"
