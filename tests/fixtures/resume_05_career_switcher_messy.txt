@@ -1,0 +1,28 @@
+Rohan Kulkarni
+rohan.k@example.com | Hyderabad, India
+QA Analyst transitioning to DevOps / Platform Engineering. Experienced in test automation, Linux shell scripting and basic Docker setups.
+
+CORE SKILLS
+Linux | Bash | Python | Selenium | Docker | Jenkins | Git | YAML | SQL
+
+EXPERIENCE
+Senior QA Analyst — ClearPath Insurance (2022–2026)
+• Automated 140 regression test cases using Python and Selenium.
+• Maintained Jenkins nightly build jobs and shared failure summaries with developers.
+• Wrote Bash scripts to rotate staging log files on Linux servers.
+
+QA Engineer — ByteWave Soft (2020–2022)
+• Executed manual API tests using Postman and documented defects in Jira.
+• Verified database records using SQL queries after nightly ETL runs.
+
+SELF-DIRECTED PROJECTS
+HomeLab CI — Docker, GitHub Actions, Nginx
+• Configured a local reverse proxy with Nginx and Docker Compose.
+• Added a GitHub Actions workflow to lint Python scripts on push.
+
+EDUCATION
+B.Tech in Electronics and Communication, Deccan Tech University (2016–2020)
+
+CERTIFICATIONS & AWARDS
+Linux Foundation Certified System Administrator (LFCS) — In Progress
+Employee of the Quarter, ClearPath Insurance (2023)

@@ -1,0 +1,18 @@
+Machine Learning / Data Engineer — TerraSense AI
+Location: Bengaluru / Chennai (Hybrid)
+
+What you will do:
+- Build and monitor scalable ETL pipelines ingesting satellite and sensor data into BigQuery.
+- Develop data quality checks and automated anomaly alerts in Python and Airflow.
+- Partner with data scientists to deploy forecasting models using scikit-learn and FastAPI.
+
+Required skills:
+- 2+ years of experience with Python, SQL, pandas, and Airflow.
+- Experience with Google Cloud Platform (BigQuery, Cloud Storage).
+- Hands-on experience training and evaluating models with scikit-learn.
+- Familiarity with Docker and Git.
+
+Preferred skills:
+- Experience with dbt or Spark for large-scale transformations.
+- Knowledge of PyTorch or TensorFlow.
+- Exposure to MLflow or model monitoring tools.

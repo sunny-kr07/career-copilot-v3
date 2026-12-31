@@ -1,0 +1,35 @@
+Aarav Nair
+aarav.nair@example.com | +91 98000 11223 | Bengaluru, India | github.com/aarav-nair
+
+Professional Summary
+Final-year Computer Science student focused on Python web APIs and relational databases. Built academic and internship projects serving student clubs and campus events.
+
+Technical Skills
+Languages: Python, SQL, JavaScript
+Frameworks: FastAPI, React, Flask
+Tools: Git, Docker, PostgreSQL, Linux
+
+Work Experience
+Software Engineering Intern, CampusGrid Labs | May 2025 - Aug 2025
+- Built REST endpoints in FastAPI for event registration used by 1,200 students.
+- Wrote PostgreSQL queries and added indexes for attendance reports.
+- Participated in daily standups and reviewed peer pull requests on GitHub.
+
+Projects
+Hostel Mess Tracker | Python, Flask, SQLite
+- Created a web app allowing residents to log daily meal feedback.
+- Exported weekly CSV summaries for the hostel committee.
+
+NoteSync | React, FastAPI
+- Developed a markdown note-sharing tool with tag filtering and search.
+- Containerized the backend using Docker for local development.
+
+Education
+B.Tech in Computer Science, Coastal Institute of Technology | 2022 - 2026
+- CGPA: 8.4 / 10
+
+Certifications
+- AWS Academy Cloud Foundations (2025)
+
+Achievements
+- Finalist, Smart Campus Hackathon (2024) among 60 teams.

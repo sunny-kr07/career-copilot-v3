@@ -1,0 +1,31 @@
+Meera Deshmukh
+meera.deshmukh@example.com | Pune, India | linkedin.com/in/meera-deshmukh
+
+Summary
+Backend Engineer with 4 years of experience building payment and reporting services in Python, C++ and .NET. Comfortable owning REST APIs, database schemas and CI/CD pipelines.
+
+Skills
+Python, C++, .NET, C#, PostgreSQL, Redis, Docker, CI/CD, GitHub Actions, pytest
+
+Experience
+Software Engineer II, FinLedger Systems | 2023 - Present
+- Maintained settlement APIs in Python and PostgreSQL handling 40k daily transactions.
+- Reduced invoice batch job runtime from 18 minutes to 7 minutes using Redis caching.
+- Built CI/CD workflows in GitHub Actions to run pytest on every pull request.
+
+Software Engineer, Northstar Retail Tech | 2022 - 2023
+- Developed inventory sync utilities in .NET and C# for 12 regional warehouses.
+- Wrote C++ data parsers for barcode scanner export files.
+
+Projects
+RateLimitKit | Python, Redis
+- Open-source sliding-window rate limiter library with 150 GitHub stars.
+
+Education
+B.E. in Information Technology, Pune Engineering College | 2018 - 2022
+
+Certifications
+- Microsoft Certified: Azure Fundamentals (AZ-900)
+
+Achievements
+- Received Spot Award for Q3 2024 invoice pipeline reliability work.

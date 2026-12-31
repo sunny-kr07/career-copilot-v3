@@ -1,0 +1,17 @@
+Senior Backend Engineer (Payments) — VaultPay
+Location: Remote (India)
+
+About the role:
+Join VaultPay's core ledger team to scale our high-throughput payment settlement services. You will own API reliability, caching strategies, and CI/CD automation.
+
+Requirements:
+- 3+ years of production backend experience in Python, Go, or .NET.
+- Strong PostgreSQL experience including indexing, transactions, and query tuning.
+- Hands-on experience with Redis, Docker, and Kubernetes in production.
+- Proven experience building CI/CD pipelines (GitHub Actions or GitLab CI).
+- Experience designing event-driven systems using Kafka or RabbitMQ.
+
+Nice to have:
+- Exposure to C++ or C# for legacy integration services.
+- AWS or Azure cloud certifications.
+- Familiarity with financial reconciliation and ledger systems.

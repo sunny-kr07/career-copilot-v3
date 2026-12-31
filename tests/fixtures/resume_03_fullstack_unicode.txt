@@ -1,0 +1,31 @@
+José Álvarez
+jose.alvarez@example.com | Madrid, Spain | github.com/jose-alvarez-dev
+
+PROFESSIONAL SUMMARY
+Full-stack web developer with 3 years of experience delivering TypeScript, React and Node.js applications for small SaaS teams.
+
+TECHNICAL SKILLS
+TypeScript, JavaScript, React, Next.js, Node.js, Express, Tailwind CSS, PostgreSQL, Prisma, Jest
+
+WORK EXPERIENCE
+Full-Stack Developer, Solis Health Tech | 2024 - Present
+- Built a patient appointment booking flow in React and TypeScript with accessible form validation.
+- Created Node.js and Prisma endpoints to manage clinic availability slots.
+- Fixed UI layout regressions reported across mobile Safari and Chrome.
+
+Frontend Developer, Mercado Verde | 2023 - 2024
+- Implemented product catalog filters and shopping cart state in React.
+- Converted Figma mockups into reusable Tailwind CSS components.
+
+PROJECTS
+BudgetFlow | Next.js, PostgreSQL
+- Personal expense dashboard with CSV import and monthly category charts.
+
+EDUCATION
+B.Sc. in Software Engineering, Universidad Central | 2019 - 2023
+
+CERTIFICATIONS
+- Meta Front-End Developer Certificate (2023)
+
+ACHIEVEMENTS
+- Speaker at MadridJS meetup on accessible React forms (2025).

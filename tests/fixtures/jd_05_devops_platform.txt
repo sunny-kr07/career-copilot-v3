@@ -1,0 +1,17 @@
+DevOps / Platform Engineer — ShieldStack
+Location: Hyderabad, India
+
+About the role:
+We are looking for a Platform Engineer to automate CI/CD pipelines, manage containerized workloads, and improve observability across our staging and production environments.
+
+Requirements:
+- Experience administering Linux servers and writing Bash or Python automation scripts.
+- Hands-on experience with Docker, CI/CD tools (Jenkins or GitHub Actions), and YAML configuration.
+- Familiarity with Infrastructure as Code (Terraform or Ansible).
+- Experience with Kubernetes cluster administration.
+- Understanding of reverse proxies such as Nginx.
+
+Nice to have:
+- Background in QA automation (Selenium or pytest).
+- Monitoring experience with Prometheus and Grafana.
+- AWS or LFCS certification.

@@ -1,0 +1,15 @@
+Full-Stack Engineer — BrightClinic Software
+Location: Remote (Europe)
+
+We are hiring a Full-Stack Engineer to improve our clinic scheduling platform used by doctors and patients.
+
+Must-have qualifications:
+- 2+ years of experience with TypeScript, React, and Node.js.
+- Experience with PostgreSQL and ORMs such as Prisma or TypeORM.
+- Strong focus on web accessibility (WCAG), responsive design, and Tailwind CSS.
+- Experience writing automated frontend or API tests (Jest, Vitest, or Playwright).
+
+Bonus qualifications:
+- Experience with Next.js App Router and server-side rendering.
+- Familiarity with healthcare privacy requirements (GDPR).
+- Experience working with Figma design systems.

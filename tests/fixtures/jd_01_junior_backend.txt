@@ -1,0 +1,21 @@
+Junior Backend Engineer — CloudCart Systems
+Location: Bengaluru, India (Hybrid)
+
+About the role:
+We are looking for a Junior Backend Engineer to join our orders platform team. You will help build reliable APIs, improve database query performance, and collaborate closely with frontend engineers.
+
+Required skills:
+- 0 to 2 years of experience with Python and REST APIs (FastAPI or Flask).
+- Solid understanding of SQL and relational database design (PostgreSQL preferred).
+- Familiarity with Git, pull request reviews, and Docker for local development.
+- Experience writing automated tests using pytest.
+
+Preferred skills:
+- Exposure to Redis caching or message queues.
+- Knowledge of CI/CD pipelines such as GitHub Actions.
+- Basic familiarity with cloud platforms (AWS or GCP).
+
+Responsibilities:
+- Design, implement, and maintain backend endpoints for checkout and order tracking.
+- Optimize slow SQL queries and monitor database indexes.
+- Write unit and integration tests for new features.

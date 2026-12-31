@@ -1,0 +1,32 @@
+Priya Ramanathan
+priya.r@example.com | Chennai, India | github.com/priya-ml
+
+Summary
+Data and ML engineer with 2 years of experience preparing tabular datasets, training scikit-learn models and scheduling ETL jobs in Python and SQL.
+
+Technical Skills
+Python, pandas, NumPy, scikit-learn, SQL, BigQuery, Airflow, matplotlib, Docker, Git
+
+Work Experience
+Data Engineer, AgroPulse Analytics | 2024 - Present
+- Built daily Airflow DAGs extracting soil-sensor CSVs into BigQuery tables.
+- Wrote Python validation scripts catching missing timestamps before dashboard refresh.
+- Collaborated with agronomists to define weekly crop yield KPIs.
+
+Junior Data Analyst, MetroMart | 2023 - 2024
+- Analyzed 18 months of store sales in SQL to track seasonal inventory gaps.
+- Automated monthly executive charts using pandas and matplotlib.
+
+Projects
+DemandForecaster | Python, scikit-learn
+- Trained a baseline gradient boosting model to forecast weekly retail demand.
+
+Education
+M.Sc. in Data Science, Madras Analytics University | 2021 - 2023
+B.Sc. in Mathematics, Stella College | 2018 - 2021
+
+Certifications
+- Google Cloud Associate Data Practitioner (2024)
+
+Achievements
+- Runner-up, Open AgriData Challenge (2024).
