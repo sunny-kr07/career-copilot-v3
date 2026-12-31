@@ -22,6 +22,28 @@ TECH_TOKEN_RE = re.compile(
     re.I,
 )
 
+# Common technical terms matched case-insensitively anywhere (including lowercase or sentence-start).
+COMMON_TECH_TERMS = (
+    "kubernetes", "k8s", "docker", "terraform", "ansible", "jenkins", "github actions",
+    "gitlab", "aws", "azure", "gcp", "bigquery", "snowflake", "databricks", "redshift",
+    "postgres", "postgresql", "mysql", "mongodb", "redis", "elasticsearch", "opensearch",
+    "kafka", "rabbitmq", "airflow", "dbt", "spark", "pyspark", "hadoop", "flink",
+    "graphql", "rest", "fastapi", "django", "flask", "spring boot", "express",
+    "react", "angular", "vue", "svelte", "nextjs", "tailwind", "typescript", "javascript",
+    "python", "java", "golang", "rust", "scala", "kotlin", "swift", "ruby", "php",
+    "sql", "nosql", "pandas", "numpy", "pytorch", "tensorflow", "scikit-learn",
+    "langchain", "langgraph", "openai", "gemini", "huggingface", "rag", "mlops",
+    "tableau", "power bi", "looker", "prometheus", "grafana", "datadog", "linux", "nginx",
+)
+
+# Number words and vague scale terms (flagged with code="number" if absent from source).
+NUMBER_WORDS_RE = re.compile(
+    r"\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+    r"fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|"
+    r"hundreds?|thousands?|millions?|billions?|dozens?|tens|several|numerous)\b",
+    re.I,
+)
+
 # Capitalised words/acronyms past the start of a sentence.
 CAP_WORD_RE = re.compile(r"\b[A-Z][A-Za-z0-9+#./-]{1,}\b")
 
@@ -128,6 +150,16 @@ def _check_numbers(new_text: str, source: str) -> list[Flag]:
             continue
         seen.add(norm)
         flags.append(Flag(code="number", value=raw))
+
+    # Flag number words and vague scale words (e.g. "thousands", "three", "millions") missing from source.
+    src_words = {m.group(0).lower() for m in NUMBER_WORDS_RE.finditer(source)}
+    for m in NUMBER_WORDS_RE.finditer(cleaned):
+        raw = m.group(0).strip()
+        low = raw.lower()
+        if low in src_words or low in seen:
+            continue
+        seen.add(low)
+        flags.append(Flag(code="number", value=raw))
     return flags
 
 
@@ -171,7 +203,12 @@ def _check_terms(new_text: str, source: str, jd_terms: list[str] | None = None) 
     for m in TECH_TOKEN_RE.finditer(cleaned):
         add_flag(m.group(0))
 
-    # 3. Capitalised proper nouns / tool names past sentence start.
+    # 3. Common technical terms anywhere in the text, even lowercase or sentence-start (e.g. "kubernetes", "Kubernetes-based").
+    for term in COMMON_TECH_TERMS:
+        if _contains_term(cleaned, term):
+            add_flag(term)
+
+    # 4. Capitalised proper nouns / tool names past sentence start.
     for m in CAP_WORD_RE.finditer(cleaned):
         word = m.group(0).rstrip(".,;:)")
         if not word:

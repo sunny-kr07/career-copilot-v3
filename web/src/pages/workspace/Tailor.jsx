@@ -13,7 +13,7 @@ import { api } from "../../lib/api";
 import { printResume } from "../../lib/printResume";
 import { cn } from "../../lib/cn";
 import { commitTailor, redoTailor, setState, setTailor, undoTailor, useSession } from "../../lib/store";
-import { DEFAULT_DESIGN, applyEdits } from "../../lib/tailor";
+import { DEFAULT_DESIGN, applyEdits, clearDecisionsForChangedLines } from "../../lib/tailor";
 import { useHealth } from "../../lib/useHealth";
 import { usePageTitle } from "../../lib/usePageTitle";
 import { hashInputs } from "../../lib/utils";
@@ -39,6 +39,7 @@ export default function Tailor() {
   const [tailorError, setTailorError] = useState(null);
   const [showExport, setShowExport] = useState(false);
   const [confirmedTrue, setConfirmedTrue] = useState(false);
+  const [printOverflowPages, setPrintOverflowPages] = useState(null);
   const [error, setError] = useState(null);
 
   const design = tailor.design || DEFAULT_DESIGN;
@@ -60,9 +61,11 @@ export default function Tailor() {
 
   const printPdf = () => {
     if (!previewDoc || unresolvedPlaceholders.length > 0 || !confirmedTrue) return;
+    setPrintOverflowPages(null);
     printResume({
       design,
       title: previewDoc.name ? `${previewDoc.name} - Resume` : "Resume",
+      onOverflow: (n) => setPrintOverflowPages(n),
     });
   };
 
@@ -136,9 +139,21 @@ export default function Tailor() {
     setTailor({ decisions: nextDecisions });
   };
 
-  const handleFocusTarget = useCallback((target) => {
-    setFocusTarget(target);
-  }, []);
+  const applyManualDocChange = useCallback(
+    (nextDoc, nextUnplaced = tailor.unplaced) => {
+      const nextDecisions = clearDecisionsForChangedLines(
+        tailor.doc,
+        nextDoc,
+        tailor.edits,
+        tailor.decisions,
+      );
+      commitTailor(nextDoc, nextUnplaced);
+      if (nextDecisions !== tailor.decisions) {
+        setTailor({ decisions: nextDecisions });
+      }
+    },
+    [tailor.doc, tailor.unplaced, tailor.edits, tailor.decisions],
+  );
 
   const handleInlineEdit = useCallback((target, value) => {
     const doc = tailor.doc;
@@ -228,9 +243,18 @@ export default function Tailor() {
               },
         ),
       };
+      // Clear any accepted suggestion targeting this line so the user's inline edit always wins.
+      const nextDecisions = clearDecisionsForChangedLines(doc, next, tailor.edits, tailor.decisions);
       commitTailor(next, tailor.unplaced);
+      if (nextDecisions !== tailor.decisions) {
+        setTailor({ decisions: nextDecisions });
+      }
     }
-  }, [tailor.doc, tailor.unplaced]);
+  }, [tailor.doc, tailor.unplaced, tailor.edits, tailor.decisions]);
+
+  const handleFocusTarget = useCallback((target) => {
+    setFocusTarget(target);
+  }, []);
 
   const clearFocusTarget = useCallback(() => setFocusTarget(null), []);
 
@@ -357,6 +381,12 @@ export default function Tailor() {
             </Alert>
           )}
 
+          {printOverflowPages && (
+            <Alert tone="warn">
+              Your resume did not fit on 1 page at the 9pt minimum, so it was sent to print on {printOverflowPages} pages to avoid clipping text.
+            </Alert>
+          )}
+
           <label className="flex cursor-pointer items-start gap-2.5 text-sm text-espresso">
             <input
               type="checkbox"
@@ -436,7 +466,7 @@ export default function Tailor() {
                 unplaced={tailor.unplaced || []}
                 design={design}
                 onDesignChange={(nextDesign) => setTailor({ design: nextDesign })}
-                onChange={({ doc, unplaced }) => commitTailor(doc, unplaced)}
+                onChange={({ doc, unplaced }) => applyManualDocChange(doc, unplaced)}
                 focusTarget={focusTarget}
                 onFocusHandled={clearFocusTarget}
               />

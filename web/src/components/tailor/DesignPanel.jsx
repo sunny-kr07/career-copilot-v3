@@ -429,7 +429,7 @@ export function DesignPanel({ design, onChange }) {
 
         <Switch
           label="Fit strictly to 1 page"
-          description="Automatically scales spacing and text down slightly so both preview and PDF stay on a single page."
+          description="Tightens spacing and text down to 9 pt minimum. If it still does not fit, prints on 2+ pages so nothing is clipped."
           checked={design.fitOnePage !== false}
           onChange={(fitOnePage) => patch({ fitOnePage })}
         />

@@ -73,7 +73,6 @@ IDs are assigned by the server, never by the model. Hidden sections (`hidden: tr
 |---|---|---|
 | `POST /api/resume/structure` | `{resume}` | `{doc, unplaced: [str]}` |
 | `POST /api/tailor` | `{doc, jd, answers}` | `{edits: [CheckedEdit], gaps: [{skill, question}], jd_terms: [str]}` |
-| `POST /api/resume/export` | `{doc, design, format: "docx"\|"pdf"}` | file |
 
 Rules:
 - Plain `def` routes, so blocking work runs in the thread pool.
@@ -135,19 +134,13 @@ Text the user types is theirs and is not checked. Only unfilled placeholders blo
 ## 6. Keyword coverage (F10)
 Computed in the browser from `jd_terms` and the current preview. Case-insensitive, whole-term matching that handles `+`, `#`, `.` and `/`. Each term counts once. No model call.
 
-## 7. Export (`core/resume_export.py`)
-- Preview and exporters read the **same `design` settings object** and skip sections where `hidden == true`.
-- **Templates are data:** `classic`, `modern`, `compact` presets share one renderer and one export path.
-- **Unplaced lines warning:** Unplaced lines are **not** exported. The UI must warn the user before export if any unplaced lines remain.
-- **Shared fonts:**
-  - Browser & PDF: **Carlito**, **Liberation Sans**, **Liberation Serif** (font files committed with their licences).
-  - DOCX font names: **Calibri** (Carlito), **Arial** (Liberation Sans), **Times New Roman** (Liberation Serif).
-  - **Known limitation:** Indian scripts (e.g. Devanagari, Tamil, etc.) are not covered by these fonts.
-- **DOCX (v1):** Built-in heading and list styles, single column, no tables or text boxes. Right-aligned dates use **paragraph right tab stops**; if Google Docs renders them badly, fall back to left-aligned dates and report it.
-- **PDF (v2):** ReportLab with embedded Carlito / Liberation Sans / Liberation Serif TrueType fonts. Do not reuse `_safe()` from `core/export.py` (it encodes to cp1252).
-- **Verification matrix:** Export and compare a **1-page** and **2-page** sample for **all three templates** (`classic`, `modern`, `compact`) against the browser preview.
-- Escape all text before it reaches ReportLab markup.
-- Filenames go through `safe_filename()`.
+## 7. Export (PDF only via browser print)
+- Resume download is **PDF only**, printed from the exact same template markup as the preview inside an isolated hidden iframe (`web/src/lib/printResume.js`).
+- Sections where `hidden == true` are skipped. Unplaced lines are **not** exported; the UI warns if any remain.
+- **Fit to 1 page** enforces a strict **9 pt minimum** body font size. If content still does not fit at 9 pt, shrinking stops, no fixed height or `overflow: hidden` is applied, the resume prints across 2+ pages so nothing is clipped, and the UI notifies the user.
+- Full-bleed templates (`slate`, `tight`, `exec`) use `@page :first { margin: 0 }` and `@page { margin: <m>mm 0 }` so page 2 onwards keeps top and bottom margins.
+- **Shared fonts:** **Carlito**, **Liberation Sans**, and **Liberation Serif** (font files committed in `web/public/fonts/` with their licences). **Known limitation:** Indian scripts (e.g. Devanagari, Tamil, etc.) are not covered by these fonts.
+- `python-docx` stays in the backend for **uploading/parsing** Word resumes only.
 
 ## 8. Frontend
 - Route `/app/tailor`, lazy loaded in `App.jsx`; navigation entry inside **Resume analysis** in `WorkspaceLayout.jsx` (no `needsAnalysis` lock).

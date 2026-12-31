@@ -24,7 +24,6 @@ flowchart LR
     S["structure.py"]
     T["tailor.py"]
     V["verify.py"]
-    E["resume_export.py"]
     L["llm.py"]
   end
   G["Gemini API"]
@@ -32,7 +31,6 @@ flowchart LR
   R --> S --> L
   R --> T --> L
   T --> V
-  R --> E
   L --> G
 ```
 
@@ -62,8 +60,7 @@ sequenceDiagram
     W->>A: POST /api/tailor with answers
     A-->>W: New checked edits
   end
-  W->>A: POST /api/resume/export (doc + design)
-  A-->>W: DOCX or PDF
+  W->>W: Print-to-PDF via hidden iframe (printResume.js)
 ```
 
 A second tailoring call must not discard earlier decisions. The browser keeps decided edits and adds only new ones.
@@ -76,24 +73,24 @@ core/
   structure.py        indexed text -> ResumeDoc + unplaced
   tailor.py           suggest and validate edits
   verify.py           truthfulness checks (pure)
-  resume_export.py    DOCX and PDF reading DesignSettings
 api/
-  common.py           shared redact(), limit(), fail()
+  common.py           shared redact(), limit(), fail(), check_rate_limit()
   tailor_routes.py    APIRouter, included from server.py
 web/src/
   pages/workspace/Tailor.jsx
   components/tailor/
     StructureEditor.jsx   Content tab (collapsible, Reorder, hide, unplaced at bottom)
-    DesignPanel.jsx       Design tab (3 template presets + style controls)
+    DesignPanel.jsx       Design tab (template thumbnails + style controls)
     ResumePreview.jsx     plain white A4/Letter renderer (click-to-focus, zoom, approx breaks)
-    EditCard.jsx          Suggestions tab (Phase 4)
+    SuggestionsPanel.jsx  Suggestions tab (Phase 4)
     GapQuestions.jsx      v2
     Coverage.jsx          v2
   lib/
-    tailor.js             templates preset data, applyEdits, coverage
+    tailor.js             templates preset data, applyEdits, clearDecisionsForChangedLines
+    printResume.js        isolated hidden-iframe browser print-to-PDF
     store.js              tailor slice with doc, unplaced, design, history (50 steps)
 tests/
-  test_structure.py  test_verify.py  test_tailor.py  test_resume_export.py
+  test_structure.py  test_verify.py  test_tailor.py  test_rate_limit.py
 ```
 
 A separate router keeps `server.py` from growing further. Shared helpers live in `api/common.py`.

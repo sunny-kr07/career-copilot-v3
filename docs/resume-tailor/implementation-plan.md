@@ -52,13 +52,11 @@ One pull request per phase. Size is relative: S, M, L.
 
 **Exit:** a full review works by mouse and keyboard.
 
-## Phase 5: DOCX export and release v1 (M) · F8
-- [ ] `core/resume_export.py` (DOCX) reading `DesignSettings` and skipping hidden sections
-- [ ] `POST /api/resume/export` accepting `{doc, design, format}`
-- [ ] "Is every line true?" confirmation + warning when unplaced lines remain + placeholder block
-- [ ] **Check DOCX exports for all three templates (`Classic`, `Modern`, `Compact`) on 1-page and 2-page samples against the preview** (verify right tab stops in Word & Google Docs; fall back to left-aligned dates and report if Google Docs renders them badly)
-- [ ] Rate limiting
-- [ ] Update README, `docs/ARCHITECTURE.md`, privacy copy
+## Phase 5: PDF export, hardening & release v1 (M) · F8
+- [x] Browser print-to-PDF export (`web/src/lib/printResume.js`) skipping hidden sections, 9pt minimum floor, multi-page fallback with no clipping, page 2 top/bottom margins for full-bleed templates
+- [x] "Is every line true?" confirmation + warning when unplaced lines remain + placeholder block
+- [x] Rate limiting (`api/common.py:check_rate_limit`) on `/api/resume/structure` and `/api/tailor`
+- [x] Update README, `docs/ARCHITECTURE.md`, privacy copy
 - [ ] Deploy and test on the live site
 
 **Exit:** v1 release gate below is met.

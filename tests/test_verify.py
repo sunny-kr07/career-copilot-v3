@@ -181,3 +181,24 @@ def test_remove_and_reorder_are_verified():
     doc = _make_doc()
     assert verify_edit(doc, Edit(id="r1", op="remove", target_id="l4")).status == "verified"
     assert verify_edit(doc, Edit(id="r2", op="reorder", target_id="e3", order=["l4", "l3"])).status == "verified"
+
+
+def test_lowercase_and_sentence_start_tech_terms_and_number_words_flagged():
+    from core.verify import verify_text
+
+    source = "Built a chatbot in Python for 3 teams"
+
+    # Lowercase technical term mid-line
+    flags_lower = verify_text("Built a chatbot in Python and kubernetes for 3 teams", source)
+    assert any(f.code == "term" and f.value.lower() == "kubernetes" for f in flags_lower)
+
+    # Sentence-start technical term (hyphenated)
+    flags_start = verify_text("Kubernetes-based chatbot built in Python for 3 teams", source)
+    assert any(f.code == "term" and f.value.lower() == "kubernetes" for f in flags_start)
+
+    # Number words and vague scale
+    flags_scale = verify_text("Built a chatbot serving thousands of users across three continents", source)
+    num_vals = {f.value.lower() for f in flags_scale if f.code == "number"}
+    assert "thousands" in num_vals
+    assert "three" in num_vals
+

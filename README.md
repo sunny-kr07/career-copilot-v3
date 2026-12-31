@@ -157,7 +157,6 @@ separately.
   `POST`   `/api/analyze`             Analyze resume against a job description
   `POST`   `/api/resume/structure`    Structure resume text into editable sections
   `POST`   `/api/tailor`              Generate verified rewrite-only resume suggestions
-  `POST`   `/api/resume/export`       Build a DOCX export of a tailored resume
   `POST`   `/api/letter`              Generate a tailored cover letter
   `POST`   `/api/letter/check`        Check letter claims
   `POST`   `/api/coach/suggestions`   Get coaching suggestions

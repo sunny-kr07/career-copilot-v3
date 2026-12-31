@@ -13,8 +13,8 @@ Browser (React, web/)  ──/api──▶  FastAPI (api/server.py)  ──▶  
   tailor endpoints, call `core/`, turn errors into friendly JSON and redact secrets via `api/common.py`.
   Interactive docs at `/api/docs` while running.
 - **`core/`** All logic, with no web dependencies:
-  `parsing` (PDF/DOCX to text) · `structure` + `tailor` + `verify` + `tailor_schemas` + `resume_export`
-  (Resume Tailor indexing, JD rewrites, truthfulness verification, DOCX builder) · `analyzer` + `schemas`
+  `parsing` (PDF/DOCX to text) · `structure` + `tailor` + `verify` + `tailor_schemas`
+  (Resume Tailor indexing, JD rewrites, truthfulness verification; PDF download uses browser print on the preview markup) · `analyzer` + `schemas`
   (structured, weighted scoring) · `generators` (cover letter and claim check) · `coach` (streamed Q&A) ·
   `jobs` + `matcher` + `roles` (search, filter, rank) · `export` (PDF report) · `llm` (model client with retries) ·
   `config` (environment).
@@ -28,7 +28,6 @@ Browser (React, web/)  ──/api──▶  FastAPI (api/server.py)  ──▶  
 | POST | `/api/analyze` | Resume vs. job description analysis |
 | POST | `/api/resume/structure` | Structure resume text into editable indexed sections (rate-limited) |
 | POST | `/api/tailor` | Generate verified rewrite-only resume suggestions (rate-limited) |
-| POST | `/api/resume/export` | Build a tailored DOCX export |
 | POST | `/api/letter`, `/api/letter/check` | Generate and verify a cover letter |
 | POST | `/api/coach`, `/api/coach/suggestions` | Streamed coaching chat and starter questions |
 | POST | `/api/roles` | Suggest roles from a resume |

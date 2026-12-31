@@ -4,49 +4,41 @@ export const FONT_OPTIONS = [
   {
     value: "carlito",
     label: "Carlito (Calibri-like)",
-    docxName: "Calibri",
     css: '"Carlito", Calibri, "Segoe UI", ui-sans-serif, system-ui, sans-serif',
   },
   {
     value: "liberation_sans",
     label: "Liberation Sans (Arial-like)",
-    docxName: "Arial",
     css: '"Liberation Sans", Arial, "Helvetica Neue", ui-sans-serif, system-ui, sans-serif',
   },
   {
     value: "liberation_serif",
     label: "Liberation Serif (Times-like)",
-    docxName: "Times New Roman",
     css: '"Liberation Serif", "Times New Roman", Georgia, ui-serif, serif',
   },
   {
     value: "georgia",
     label: "Georgia (Serif)",
-    docxName: "Georgia",
     css: 'Georgia, "Liberation Serif", Cambria, ui-serif, serif',
   },
   {
     value: "helvetica",
     label: "Helvetica (Clean Sans)",
-    docxName: "Helvetica",
     css: '"Helvetica Neue", Helvetica, "Liberation Sans", Arial, sans-serif',
   },
   {
     value: "garamond",
     label: "Garamond (Editorial Serif)",
-    docxName: "Garamond",
     css: '"EB Garamond", Garamond, "Baskerville", "Liberation Serif", serif',
   },
   {
     value: "verdana",
     label: "Verdana (Wide Sans)",
-    docxName: "Verdana",
     css: 'Verdana, "Liberation Sans", Geneva, sans-serif',
   },
   {
     value: "trebuchet",
     label: "Trebuchet MS (Humanist Sans)",
-    docxName: "Trebuchet MS",
     css: '"Trebuchet MS", "Carlito", "Liberation Sans", sans-serif',
   },
 ];
@@ -305,6 +297,45 @@ export function getTemplatePreset(id = "ledger") {
 }
 
 export const DEFAULT_DESIGN = getTemplatePreset("ledger");
+
+function lineTextMap(doc) {
+  const map = new Map();
+  for (const sec of doc?.sections || []) {
+    for (const ent of sec.entries || []) {
+      for (const ln of ent.lines || []) {
+        map.set(ln.id, ln.text ?? "");
+      }
+    }
+  }
+  return map;
+}
+
+/**
+ * When a user manually edits a line (inline or in the Content tab), any accepted
+ * suggestion targeting that line is cleared so the user's manual edit always wins.
+ */
+export function clearDecisionsForChangedLines(prevDoc, nextDoc, edits = [], decisions = {}) {
+  if (!edits?.length || !decisions || Object.keys(decisions).length === 0) return decisions;
+  const before = lineTextMap(prevDoc);
+  const after = lineTextMap(nextDoc);
+  const changed = new Set();
+  for (const [id, nextText] of after.entries()) {
+    if (before.has(id) && before.get(id) !== nextText) {
+      changed.add(id);
+    }
+  }
+  if (changed.size === 0) return decisions;
+
+  let mutated = false;
+  const nextDecisions = { ...decisions };
+  for (const edit of edits) {
+    if (changed.has(edit.target_id) && nextDecisions[edit.id]?.status === "accepted") {
+      delete nextDecisions[edit.id];
+      mutated = true;
+    }
+  }
+  return mutated ? nextDecisions : decisions;
+}
 
 /**
  * Derive the preview document from the base ResumeDoc and any accepted AI edits.
