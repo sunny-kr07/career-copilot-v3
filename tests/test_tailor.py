@@ -4,14 +4,16 @@ from unittest.mock import patch
 import pytest
 
 from core.tailor import (
+    MAX_ANSWERS,
     MAX_JD_CHARS,
+    GapQuestion,
     TailorValidationError,
     _RawEdit,
     _TailorResponse,
     tailor_resume,
     validate_and_verify_edits,
 )
-from core.tailor_schemas import Entry, Line, ResumeDoc, Section
+from core.tailor_schemas import Answer, Entry, Line, ResumeDoc, Section
 
 
 def _sample_doc() -> ResumeDoc:
@@ -136,3 +138,73 @@ def test_tailor_resume_calls_generate_and_verifies():
     assert result.jd_terms == ["Python", "Docker"]
     assert len(result.edits) == 1
     assert result.edits[0].status == "verified"
+
+
+def test_add_edit_requires_has_it_true_answer():
+    doc = _sample_doc()
+    ans_yes = Answer(id="a1", skill="Docker", has_it=True, detail="Containerized FastAPI services with Docker")
+    ans_no = Answer(id="a2", skill="Kafka", has_it=False, detail="Never used")
+
+    raw = [
+        _RawEdit(op="add", target_id="e2", new_text="Used Docker in production.", answer_ids=[]),  # no answer -> drop
+        _RawEdit(op="add", target_id="e2", new_text="Built Kafka pipelines.", answer_ids=["a2"]),  # has_it=False -> drop
+        _RawEdit(op="add", target_id="e2", new_text="Containerized FastAPI services with Docker.", answer_ids=["a1"]),
+    ]
+    out = validate_and_verify_edits(doc, raw, jd_terms=["Docker", "Kafka"], answers=[ans_yes, ans_no])
+    assert len(out) == 1
+    assert out[0].op == "add"
+    assert out[0].target_id == "e2"
+    assert out[0].status == "verified"
+
+
+def test_reorder_and_remove_validation():
+    doc = _sample_doc()
+    raw = [
+        _RawEdit(op="reorder", target_id="e2", order=["l2"]),  # missing l3 -> drop
+        _RawEdit(op="reorder", target_id="e2", order=["l2", "l3"]),  # unchanged -> drop
+        _RawEdit(op="reorder", target_id="e2", order=["l3", "l2"]),  # valid permutation
+        _RawEdit(op="remove", target_id="missing_id"),  # unknown -> drop
+        _RawEdit(op="remove", target_id="l3", reason="Less relevant"),  # valid
+    ]
+    out = validate_and_verify_edits(doc, raw)
+    assert [(e.op, e.target_id) for e in out] == [("reorder", "e2"), ("remove", "l3")]
+    assert out[0].order == ["l3", "l2"]
+    assert all(e.status == "verified" for e in out)
+
+
+def test_gaps_filtered_against_answered_skills_and_terms_filtered_to_jd():
+    doc = _sample_doc()
+    ans = Answer(id="a1", skill="Docker", has_it=True, detail="Used Docker locally")
+    mock_resp = _TailorResponse(
+        jd_terms=["Python", "Docker", "HallucinatedTool"],
+        gaps=[
+            GapQuestion(skill="Docker", question="Have you used Docker?"),  # already answered -> drop
+            GapQuestion(skill="Terraform", question="Have you used Terraform?"),  # keep
+        ],
+        edits=[],
+    )
+    with patch("core.tailor.generate", return_value=mock_resp):
+        result = tailor_resume(doc, "Seeking Python engineer with Docker and Terraform experience.", answers=[ans])
+    assert result.jd_terms == ["Python", "Docker"]
+    assert [g.skill for g in result.gaps] == ["Terraform"]
+
+
+def test_too_many_answers_raises_validation_error():
+    doc = _sample_doc()
+    many = [Answer(id=f"a{i}", skill=f"Skill{i}", has_it=False) for i in range(MAX_ANSWERS + 1)]
+    with pytest.raises(TailorValidationError):
+        tailor_resume(doc, "Looking for a backend developer skilled in Python and SQL.", answers=many)
+
+
+def test_raw_edit_accepts_null_optional_fields():
+    resp = _TailorResponse.model_validate_json(
+        '{"jd_terms": ["Python"], "gaps": [], "edits": ['
+        '{"op": "remove", "target_id": "l3", "new_text": null, "order": null, "reason": "Off-topic", "jd_requirement": null, "answer_ids": null}'
+        ']}'
+    )
+    out = validate_and_verify_edits(_sample_doc(), resp.edits, jd_terms=resp.jd_terms)
+    assert len(out) == 1
+    assert out[0].op == "remove"
+    assert out[0].jd_requirement == ""
+
+

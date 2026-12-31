@@ -68,9 +68,9 @@ One pull request per phase. Size is relative: S, M, L.
 - [ ] PDF export with embedded Unicode fonts for all three templates (checked against preview)
 
 ## Phase 7: v3 (L) · F13 to F15
-- [ ] Saved versions (`localStorage` / `IndexedDB`, no backend storage)
-- [ ] "Tailor for this job" on job cards
-- [ ] Before and after score on request
+- [x] Saved versions (`localStorage` only, no backend storage — `web/src/lib/versions.js`, `SavedVersions.jsx`)
+- [x] "Tailor for this job" on job cards (`Jobs.jsx`)
+- [x] Before and after score on request (`Tailor.jsx` / `SuggestionsPanel.jsx`)
 
 ## v1 release gate
 - [ ] No planted number or tool is marked verified

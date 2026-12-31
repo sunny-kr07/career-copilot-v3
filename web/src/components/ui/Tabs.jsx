@@ -32,7 +32,7 @@ export function Tabs({ items, value, onChange, idPrefix = "tabs", label, classNa
             id={`${idPrefix}-tab-${t.id}`} aria-selected={active} aria-controls={`${idPrefix}-panel-${t.id}`}
             tabIndex={active ? 0 : -1} onClick={() => onChange(t.id)}
             className={cn(
-              "relative shrink-0 rounded-full px-4 py-2 text-sm font-medium transition-colors duration-300 sm:px-5",
+              "relative shrink-0 rounded-full px-3 py-2 text-[13px] font-medium transition-colors duration-300 sm:px-5 sm:text-sm",
               active ? "text-espresso" : "text-mocha hover:text-espresso",
             )}
           >
@@ -43,7 +43,7 @@ export function Tabs({ items, value, onChange, idPrefix = "tabs", label, classNa
                 transition={{ type: "spring", stiffness: 420, damping: 36 }}
               />
             )}
-            <span className="relative z-10 flex items-center gap-2">
+            <span className="relative z-10 flex items-center gap-1.5 sm:gap-2">
               {Icon && <Icon className="size-4" aria-hidden />}
               {t.label}
               {t.count != null && (

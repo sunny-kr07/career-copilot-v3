@@ -27,7 +27,7 @@ const splitQueries = (text) => text.split(",").map((s) => s.trim()).filter(Boole
 const safeUrl = (url) => (/^https?:\/\//i.test(url || "") ? url : null);
 const tone = (score) => (score >= 75 ? "sage" : score >= 50 ? "amber" : "clay");
 
-function JobCard({ job, onAnalyze }) {
+function JobCard({ job, onAnalyze, onTailor }) {
   const url = safeUrl(job.url);
   const meta = [
     job.company && { icon: Building2, text: job.company }, job.location && { icon: MapPin, text: job.location },
@@ -48,6 +48,7 @@ function JobCard({ job, onAnalyze }) {
       <div className="mt-5 flex flex-wrap gap-2">
         {url && <Button href={url} target="_blank" rel="noopener noreferrer" size="sm" variant="glass" iconRight={ArrowUpRight}>Apply<span className="sr-only"> to {job.title} (opens in a new tab)</span></Button>}
         <Button size="sm" icon={Target} onClick={onAnalyze}>Analyze fit for this job</Button>
+        <Button size="sm" variant="glass" icon={Wand2} onClick={onTailor}>Tailor for this job</Button>
       </div>
     </li>
   );
@@ -109,6 +110,11 @@ export default function Jobs() {
     if (job.description.length < 600) msg += " This is only a short snippet. Open the posting with Apply, copy the full description and paste it for a better analysis.";
     setState({ jd: job.description, jobTitle: job.title, flash: msg });
     navigate("/app/analyze");
+  };
+
+  const tailorJob = (job) => {
+    setState({ jd: job.description, jobTitle: job.title });
+    navigate("/app/tailor");
   };
 
   const toggleSite = (s) => setJobs({ sites: j.sites.includes(s) ? j.sites.filter((x) => x !== s) : [...j.sites, s] });
@@ -207,7 +213,7 @@ export default function Jobs() {
               {j.results.length > 0 ? (
                 <>
                   <p className="mb-5 mt-1 text-sm text-mocha">Scores are estimates: check each posting yourself.</p>
-                  <ul className="space-y-4">{j.results.map((job, i) => <JobCard key={`${job.url}-${i}`} job={job} onAnalyze={() => analyzeJob(job)} />)}</ul>
+                  <ul className="space-y-4">{j.results.map((job, i) => <JobCard key={`${job.url}-${i}`} job={job} onAnalyze={() => analyzeJob(job)} onTailor={() => tailorJob(job)} />)}</ul>
                 </>
               ) : (
                 <GlassCard className="mt-4 flex items-center gap-4"><Compass className="size-6 text-gold" aria-hidden /><p className="text-mocha">Try broader keywords, a longer time window or a different source.</p></GlassCard>

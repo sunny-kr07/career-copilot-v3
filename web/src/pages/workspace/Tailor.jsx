@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Download, FileText, Palette, Redo2, RefreshCw, Sparkles, Undo2, Wand2 } from "lucide-react";
+import { Bookmark, Download, FileText, Palette, Redo2, RefreshCw, Sparkles, Undo2, Wand2 } from "lucide-react";
 import { DesignPanel } from "../../components/tailor/DesignPanel";
 import { ResumePreview } from "../../components/tailor/ResumePreview";
+import { SavedVersions } from "../../components/tailor/SavedVersions";
 import { StructureEditor } from "../../components/tailor/StructureEditor";
 import { SuggestionsPanel } from "../../components/tailor/SuggestionsPanel";
 import { PageHeader } from "../../components/workspace/PageHeader";
@@ -14,6 +15,7 @@ import { printResume } from "../../lib/printResume";
 import { cn } from "../../lib/cn";
 import { commitTailor, redoTailor, setState, setTailor, undoTailor, useSession } from "../../lib/store";
 import { DEFAULT_DESIGN, applyEdits, clearDecisionsForChangedLines } from "../../lib/tailor";
+import { docToPlainText } from "../../lib/versions";
 import { useHealth } from "../../lib/useHealth";
 import { usePageTitle } from "../../lib/usePageTitle";
 import { hashInputs } from "../../lib/utils";
@@ -28,6 +30,7 @@ export default function Tailor() {
   usePageTitle("Tailor resume");
   const resume = useSession((s) => s.resume);
   const jd = useSession((s) => s.jd);
+  const jobTitle = useSession((s) => s.jobTitle);
   const tailor = useSession((s) => s.tailor);
   const { health } = useHealth();
 
@@ -37,7 +40,11 @@ export default function Tailor() {
   const [busy, setBusy] = useState(false);
   const [tailorBusy, setTailorBusy] = useState(false);
   const [tailorError, setTailorError] = useState(null);
+  const [scoreBusy, setScoreBusy] = useState(false);
+  const [scoreError, setScoreError] = useState(null);
+  const [scoreCompare, setScoreCompare] = useState(null);
   const [showExport, setShowExport] = useState(false);
+  const [showVersions, setShowVersions] = useState(false);
   const [confirmedTrue, setConfirmedTrue] = useState(false);
   const [printOverflowPages, setPrintOverflowPages] = useState(null);
   const [error, setError] = useState(null);
@@ -118,11 +125,19 @@ export default function Tailor() {
     setTailorBusy(true);
     setTailorError(null);
     try {
-      const result = await api.tailorResume(tailor.doc, jd);
+      const result = await api.tailorResume(tailor.doc, jd, tailor.answers || []);
+      // Preserve earlier decided edits when regenerating with gap answers; append only new ones.
+      const prevDecisions = tailor.decisions || {};
+      const keptEdits = (tailor.edits || []).filter((e) => prevDecisions[e.id]?.status);
+      const keptKeys = new Set(keptEdits.map((e) => `${e.op}:${e.target_id}`));
+      const incoming = (result.edits || [])
+        .filter((e) => !keptKeys.has(`${e.op}:${e.target_id}`))
+        .map((e, idx) => ({ ...e, id: `ed-${Date.now().toString(36)}-${idx}` }));
       setTailor({
-        edits: result.edits || [],
+        edits: [...keptEdits, ...incoming],
         jdTerms: result.jd_terms || [],
-        decisions: {},
+        gaps: result.gaps || [],
+        decisions: prevDecisions,
         editsKey: hashInputs(JSON.stringify(tailor.doc), jd || ""),
       });
     } catch (e) {
@@ -132,11 +147,77 @@ export default function Tailor() {
     }
   };
 
+  const handleAnswer = (skill, has_it, detail = "") => {
+    const existing = tailor.answers || [];
+    const idx = existing.findIndex((a) => a.skill.toLowerCase() === skill.toLowerCase());
+    const next = [...existing];
+    if (idx >= 0) {
+      next[idx] = { ...next[idx], has_it, detail };
+    } else {
+      next.push({ id: `ans-${Date.now().toString(36)}-${existing.length}`, skill, has_it, detail });
+    }
+    setTailor({ answers: next });
+  };
+
   const handleDecision = (editId, decision) => {
     const nextDecisions = { ...(tailor.decisions || {}) };
     if (!decision) delete nextDecisions[editId];
     else nextDecisions[editId] = decision;
     setTailor({ decisions: nextDecisions });
+    setScoreCompare(null);
+  };
+
+  const runScoreCompare = async () => {
+    if (!tailor.doc || (jd || "").trim().length < 100) {
+      setScoreError("Add a full job description (at least 100 characters) to compare scores.");
+      return;
+    }
+    if (health && !health.api_key) {
+      setScoreError("No API key found. Add GOOGLE_API_KEY to your .env file and restart the API.");
+      return;
+    }
+    setScoreBusy(true);
+    setScoreError(null);
+    try {
+      const baseText = docToPlainText(tailor.doc);
+      const tailoredText = docToPlainText(previewDoc);
+      if (baseText === tailoredText) {
+        const single = await api.analyze(baseText, jd);
+        const s = Math.round(single?.overall_score ?? 0);
+        setScoreCompare({ before: s, after: s, delta: 0 });
+        return;
+      }
+      const [before, after] = await Promise.all([
+        api.analyze(baseText, jd),
+        api.analyze(tailoredText, jd),
+      ]);
+      const beforeScore = Math.round(before?.overall_score ?? 0);
+      const afterScore = Math.round(after?.overall_score ?? 0);
+      setScoreCompare({ before: beforeScore, after: afterScore, delta: afterScore - beforeScore });
+    } catch (e) {
+      setScoreError(e.message);
+    } finally {
+      setScoreBusy(false);
+    }
+  };
+
+  const loadSavedVersion = (data) => {
+    if (!data?.doc) return;
+    setTailor({
+      doc: data.doc,
+      unplaced: data.unplaced || [],
+      design: data.design || DEFAULT_DESIGN,
+      edits: data.edits || [],
+      decisions: data.decisions || {},
+      jdTerms: data.jdTerms || [],
+      gaps: data.gaps || [],
+      answers: data.answers || [],
+      history: { past: [], future: [] },
+    });
+    if (typeof data.jd === "string") {
+      setState({ jd: data.jd });
+    }
+    setScoreCompare(null);
   };
 
   const applyManualDocChange = useCallback(
@@ -342,6 +423,16 @@ export default function Tailor() {
           </Button>
           <Button
             size="sm"
+            variant="glass"
+            icon={Bookmark}
+            onClick={() => setShowVersions((v) => !v)}
+            aria-expanded={showVersions}
+            title="Saved browser versions"
+          >
+            <span className="max-sm:sr-only">Versions</span>
+          </Button>
+          <Button
+            size="sm"
             icon={Download}
             onClick={() => { setShowExport((v) => !v); setConfirmedTrue(false); }}
             aria-expanded={showExport}
@@ -350,6 +441,25 @@ export default function Tailor() {
           </Button>
         </div>
       </div>
+
+      {showVersions && (
+        <SavedVersions
+          defaultName={[tailor.doc.name || resume.name, jobTitle].filter(Boolean).join(" — ") || "Tailored resume"}
+          snapshot={{
+            doc: tailor.doc,
+            unplaced: tailor.unplaced || [],
+            design,
+            jd: jd || "",
+            edits: tailor.edits || [],
+            decisions: tailor.decisions || {},
+            jdTerms: tailor.jdTerms || [],
+            gaps: tailor.gaps || [],
+            answers: tailor.answers || [],
+          }}
+          onLoad={loadSavedVersion}
+          onClose={() => setShowVersions(false)}
+        />
+      )}
 
       {showExport && (
         <GlassCard strong padded="md" className="space-y-4">
@@ -475,9 +585,14 @@ export default function Tailor() {
             {tab === "suggestions" && (
               <SuggestionsPanel
                 doc={tailor.doc}
+                previewDoc={previewDoc}
                 jd={jd}
                 onJdChange={(val) => setState({ jd: val })}
                 edits={tailor.edits || []}
+                jdTerms={tailor.jdTerms || []}
+                gaps={tailor.gaps || []}
+                answers={tailor.answers || []}
+                onAnswer={handleAnswer}
                 decisions={tailor.decisions || {}}
                 onGenerate={runTailor}
                 onDecision={handleDecision}
@@ -485,6 +600,10 @@ export default function Tailor() {
                 error={tailorError}
                 onDismissError={() => setTailorError(null)}
                 stale={editsStale}
+                scoreCompare={scoreCompare}
+                scoreBusy={scoreBusy}
+                scoreError={scoreError}
+                onCompareScore={runScoreCompare}
               />
             )}
 

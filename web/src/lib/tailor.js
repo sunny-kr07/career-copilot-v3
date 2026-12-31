@@ -338,28 +338,115 @@ export function clearDecisionsForChangedLines(prevDoc, nextDoc, edits = [], deci
 }
 
 /**
- * Derive the preview document from the base ResumeDoc and any accepted AI edits.
+ * Compute live keyword coverage from jdTerms against the current preview ResumeDoc.
+ * Case-insensitive, whole-term matching that handles +, #, . and /. Each term counts once.
+ */
+export function computeCoverage(doc, jdTerms = []) {
+  const unique = [];
+  const seen = new Set();
+  for (const raw of jdTerms || []) {
+    const t = String(raw || "").trim();
+    const k = t.toLowerCase();
+    if (!t || seen.has(k)) continue;
+    seen.add(k);
+    unique.push(t);
+  }
+  if (unique.length === 0) {
+    return { covered: [], missing: [], total: 0, pct: 0 };
+  }
+  const parts = [];
+  if (doc?.name) parts.push(doc.name);
+  for (const sec of doc?.sections || []) {
+    if (sec.hidden) continue;
+    parts.push(sec.title || "");
+    for (const ent of sec.entries || []) {
+      if (ent.heading) parts.push(ent.heading);
+      if (ent.meta) parts.push(ent.meta);
+      for (const ln of ent.lines || []) {
+        if (ln.text) parts.push(ln.text);
+      }
+    }
+  }
+  const corpus = parts.join("\n");
+  const covered = [];
+  const missing = [];
+  for (const term of unique) {
+    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, "i");
+    if (re.test(corpus)) covered.push(term);
+    else missing.push(term);
+  }
+  return {
+    covered,
+    missing,
+    total: unique.length,
+    pct: Math.round((covered.length / unique.length) * 100),
+  };
+}
+
+/**
+ * Derive the preview document from the base ResumeDoc and any accepted AI edits
+ * (rewrite, add, remove, reorder).
  */
 export function applyEdits(doc, edits = [], decisions = {}) {
   if (!doc || !edits?.length) return doc;
-  const accepted = new Map();
+  const rewrites = new Map();
+  const adds = new Map(); // entryId -> [{ id, text }]
+  const removes = new Set();
+  const reorders = new Map(); // entryId -> string[]
+
   for (const edit of edits) {
     const decision = decisions?.[edit.id];
-    if (decision?.status === "accepted" && edit.op === "rewrite") {
-      accepted.set(edit.target_id, decision.text ?? edit.new_text);
+    if (decision?.status !== "accepted") continue;
+    if (edit.op === "rewrite") {
+      rewrites.set(edit.target_id, decision.text ?? edit.new_text);
+    } else if (edit.op === "add") {
+      const list = adds.get(edit.target_id) || [];
+      list.push({ id: `added-${edit.id}`, text: decision.text ?? edit.new_text });
+      adds.set(edit.target_id, list);
+    } else if (edit.op === "remove") {
+      removes.add(edit.target_id);
+    } else if (edit.op === "reorder" && Array.isArray(edit.order)) {
+      reorders.set(edit.target_id, edit.order);
     }
   }
-  if (accepted.size === 0) return doc;
+
+  if (rewrites.size === 0 && adds.size === 0 && removes.size === 0 && reorders.size === 0) {
+    return doc;
+  }
+
   return {
     ...doc,
     sections: doc.sections.map((section) => ({
       ...section,
-      entries: section.entries.map((entry) => ({
-        ...entry,
-        lines: entry.lines.map((line) =>
-          accepted.has(line.id) ? { ...line, text: accepted.get(line.id) } : line,
-        ),
-      })),
+      entries: section.entries.map((entry) => {
+        let lines = (entry.lines || [])
+          .filter((line) => !removes.has(line.id))
+          .map((line) => (rewrites.has(line.id) ? { ...line, text: rewrites.get(line.id) } : line));
+
+        if (reorders.has(entry.id)) {
+          const order = reorders.get(entry.id);
+          const byId = new Map(lines.map((l) => [l.id, l]));
+          const ordered = [];
+          const used = new Set();
+          for (const id of order) {
+            if (byId.has(id)) {
+              ordered.push(byId.get(id));
+              used.add(id);
+            }
+          }
+          for (const l of lines) {
+            if (!used.has(l.id)) ordered.push(l);
+          }
+          lines = ordered;
+        }
+
+        if (adds.has(entry.id)) {
+          lines = [...lines, ...adds.get(entry.id)];
+        }
+
+        return { ...entry, lines };
+      }),
     })),
   };
 }
