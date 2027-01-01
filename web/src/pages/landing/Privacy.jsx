@@ -3,8 +3,8 @@ import { Reveal } from "../../components/ui/Reveal";
 
 const ITEMS = [
   { icon: ShieldCheck, title: "Sent only to generate results", text: "Your resume text goes to Google’s Gemini API to produce your analysis, letter and coaching. Nothing else." },
-  { icon: HardDriveDownload, title: "Nothing saved to disk", text: "Files are read in memory. There’s no database and no stored copy of your resume on the server." },
-  { icon: Trash2, title: "Yours to wipe", text: "Press Clear session in the workspace, or simply close the tab, and everything is gone." },
+  { icon: HardDriveDownload, title: "Nothing saved on the server", text: "Uploaded files are read in memory. Job tracker data stays in this browser’s IndexedDB and survives closing the tab." },
+  { icon: Trash2, title: "Yours to wipe", text: "Clear session wipes your current analysis and resumes (it keeps the Job tracker). Erase tracker data separately in Tracker Settings." },
   { icon: EyeOff, title: "Honest by design", text: "Rewrites and letters use only facts from your resume, so nothing you send is exaggerated." },
 ];
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Download, PenLine, RefreshCw } from "lucide-react";
 import { NeedsAnalysis } from "../../components/workspace/NeedsAnalysis";
 import { PageHeader } from "../../components/workspace/PageHeader";
+import { AttachToTracker } from "../../components/tracker/AttachToTracker";
 import { Alert } from "../../components/ui/Alert";
 import { Button } from "../../components/ui/Button";
 import { Textarea } from "../../components/ui/Field";
@@ -18,6 +19,7 @@ export default function Letter() {
   usePageTitle("Cover letter");
   const resume = useSession((s) => s.resume);
   const jd = useSession((s) => s.jd);
+  const jobTitle = useSession((s) => s.jobTitle);
   const analysis = useSession((s) => s.analysis);
   const letter = useSession((s) => s.letter);
   const [busy, setBusy] = useState(false);
@@ -71,9 +73,17 @@ export default function Letter() {
             {letter.flagged.length > 0 && <Alert tone="warn">The draft contains wording that points at a gap ({letter.flagged.join(", ")}). Consider rewording it positively.</Alert>}
             {hasPlaceholders && <Alert tone="info">Replace the bracketed placeholders, such as [Company], before sending.</Alert>}
             <p className="text-sm text-mocha">Always read the letter and make sure every claim is true for you.</p>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button variant="glass" icon={copied ? Check : Copy} onClick={copy}>{copied ? "Copied" : "Copy"}</Button>
               <Button variant="glass" icon={Download} onClick={() => downloadText(letter.text, "cover-letter.txt")}>Download .txt</Button>
+              <AttachToTracker
+                buildDocument={() => ({
+                  kind: "letter",
+                  label: jobTitle ? `Cover letter — ${jobTitle}` : "Cover letter",
+                  text: letter.text,
+                  data: null,
+                })}
+              />
             </div>
           </div>
         ) : (

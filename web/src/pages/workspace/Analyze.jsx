@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
-import { Briefcase, Check, Compass, ListChecks, MessageCircle, RefreshCw, Sparkles, Target, Wand2 } from "lucide-react";
+import { Bookmark, Briefcase, Check, Compass, ListChecks, MessageCircle, RefreshCw, Sparkles, Target, Wand2 } from "lucide-react";
+import * as trackerRepo from "../../lib/tracker/repo";
 import { AnalysisResults } from "../../components/analysis/AnalysisResults";
 import { PageHeader } from "../../components/workspace/PageHeader";
 import { Alert } from "../../components/ui/Alert";
@@ -76,6 +77,10 @@ export default function Analyze() {
   const [apiError, setApiError] = useState(null);
   const [errors, setErrors] = useState({});
   const [showText, setShowText] = useState(false);
+  const [showTrackerForm, setShowTrackerForm] = useState(false);
+  const [trackerCompany, setTrackerCompany] = useState("");
+  const [trackerBusy, setTrackerBusy] = useState(false);
+  const [trackerState, setTrackerState] = useState(null);
 
   const minJd = health?.min_jd_chars ?? 100;
   const key = hashInputs(resume?.text || "", jd.trim());
@@ -178,6 +183,144 @@ export default function Analyze() {
               </Alert>
             )}
             <AnalysisResults analysis={analysis} secs={secs} />
+
+            {/* Save analyzed job to Job Tracker (match score attached only when NOT stale) */}
+            <GlassCard padded="md" className="mt-6">
+              {trackerState?.status === "saved" ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-espresso">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-sage">
+                    <Check className="size-4" aria-hidden />
+                    Saved to Job tracker{stale ? " (without stale score)" : " with match snapshot"}.
+                  </span>
+                  <Link to={`/app/tracker/all?a=${encodeURIComponent(trackerState.id)}`} className="font-semibold underline">
+                    View in tracker
+                  </Link>
+                </div>
+              ) : !showTrackerForm ? (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-espresso">Track this application</p>
+                    <p className="text-xs text-mocha">
+                      Saves the job description{stale ? "" : ", match score, and skill gaps"} to your local Job tracker.
+                    </p>
+                  </div>
+                  <Button size="sm" variant="glass" icon={Bookmark} onClick={() => setShowTrackerForm(true)}>
+                    Add to tracker
+                  </Button>
+                </div>
+              ) : (
+                <form
+                  className="space-y-3"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const company = trackerCompany.trim();
+                    const role = jobTitle.trim() || "Untitled role";
+                    if (!company) return;
+                    setTrackerBusy(true);
+                    setTrackerState(null);
+                    try {
+                      const res = await trackerRepo.createApplication({
+                        company,
+                        role,
+                        status: "saved",
+                        match: stale
+                          ? null
+                          : {
+                              score: analysis.overall_score,
+                              matched: (analysis.matched_skills || []).map((m) => m.skill),
+                              missing: (analysis.missing_skills || []).map((m) => m.skill),
+                              analyzedAt: new Date().toISOString(),
+                            },
+                      });
+                      if (!res.application && res.duplicates?.length) {
+                        const d = res.duplicates[0].application;
+                        setTrackerState({ status: "duplicate", id: d.id, dupCompany: d.company, dupRole: d.role });
+                        return;
+                      }
+                      if (jd.trim()) {
+                        await trackerRepo.addDocument({
+                          applicationId: res.application.id,
+                          kind: "jd",
+                          label: `${company} — ${role}`,
+                          text: jd.trim(),
+                        });
+                      }
+                      setTrackerState({ status: "saved", id: res.application.id });
+                      setShowTrackerForm(false);
+                    } catch (err) {
+                      setTrackerState({ status: "error", message: err?.message || "Could not save." });
+                    } finally {
+                      setTrackerBusy(false);
+                    }
+                  }}
+                >
+                  <div className="flex flex-wrap items-end gap-2">
+                    <Input
+                      label="Company name"
+                      className="min-w-[200px] flex-1"
+                      placeholder="e.g. Acme Labs"
+                      value={trackerCompany}
+                      onChange={(e) => setTrackerCompany(e.target.value)}
+                    />
+                    <Button size="sm" type="submit" loading={trackerBusy} disabled={!trackerCompany.trim()}>
+                      Save
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setShowTrackerForm(false)}>
+                      Cancel
+                    </Button>
+                  </div>
+                  {trackerState?.status === "duplicate" && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber/10 px-3 py-2 text-xs text-espresso">
+                      <span>Already in tracker: {trackerState.dupCompany} — {trackerState.dupRole}.</span>
+                      <div className="flex gap-3">
+                        <Link to={`/app/tracker/all?a=${encodeURIComponent(trackerState.id)}`} className="font-semibold underline">
+                          Open existing
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const company = trackerCompany.trim();
+                            const role = jobTitle.trim() || "Untitled role";
+                            const res = await trackerRepo.createApplication(
+                              {
+                                company,
+                                role,
+                                status: "saved",
+                                match: stale
+                                  ? null
+                                  : {
+                                      score: analysis.overall_score,
+                                      matched: (analysis.matched_skills || []).map((m) => m.skill),
+                                      missing: (analysis.missing_skills || []).map((m) => m.skill),
+                                      analyzedAt: new Date().toISOString(),
+                                    },
+                              },
+                              { allowDuplicate: true },
+                            );
+                            if (jd.trim()) {
+                              await trackerRepo.addDocument({
+                                applicationId: res.application.id,
+                                kind: "jd",
+                                label: `${company} — ${role}`,
+                                text: jd.trim(),
+                              });
+                            }
+                            setTrackerState({ status: "saved", id: res.application.id });
+                            setShowTrackerForm(false);
+                          }}
+                          className="font-medium text-mocha hover:text-espresso"
+                        >
+                          Save anyway
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {trackerState?.status === "error" && (
+                    <p role="alert" className="text-xs text-clay">{trackerState.message}</p>
+                  )}
+                </form>
+              )}
+            </GlassCard>
           </>
         ) : (
           <Reveal>

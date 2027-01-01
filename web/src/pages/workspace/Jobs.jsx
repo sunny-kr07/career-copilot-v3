@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowUpRight, Building2, Clock, Compass, Globe, MapPin, Search, Sparkles, Target, Wand2 } from "lucide-react";
+import { ArrowUpRight, Bookmark, Building2, Check, Clock, Compass, Globe, MapPin, Search, Sparkles, Target, Wand2 } from "lucide-react";
 import { PageHeader } from "../../components/workspace/PageHeader";
 import { Alert } from "../../components/ui/Alert";
 import { Badge } from "../../components/ui/Badge";
@@ -17,6 +17,8 @@ import { api } from "../../lib/api";
 import { EXP_MAX, setJobs, setState, useSession } from "../../lib/store";
 import { useHealth } from "../../lib/useHealth";
 import { usePageTitle } from "../../lib/usePageTitle";
+import * as trackerRepo from "../../lib/tracker/repo";
+import { hashInputs } from "../../lib/utils";
 
 const ID = "jobmode";
 const DAYS = [
@@ -26,8 +28,15 @@ const DAYS = [
 const splitQueries = (text) => text.split(",").map((s) => s.trim()).filter(Boolean);
 const safeUrl = (url) => (/^https?:\/\//i.test(url || "") ? url : null);
 const tone = (score) => (score >= 75 ? "sage" : score >= 50 ? "amber" : "clay");
+const mapSource = (src) => {
+  const s = String(src || "").toLowerCase();
+  if (s.includes("linkedin")) return "linkedin";
+  if (s.includes("naukri")) return "naukri";
+  if (s.includes("indeed")) return "indeed";
+  return "other";
+};
 
-function JobCard({ job, onAnalyze, onTailor }) {
+function JobCard({ job, onAnalyze, onTailor, onSave, saveState, onViewSaved }) {
   const url = safeUrl(job.url);
   const meta = [
     job.company && { icon: Building2, text: job.company }, job.location && { icon: MapPin, text: job.location },
@@ -49,7 +58,32 @@ function JobCard({ job, onAnalyze, onTailor }) {
         {url && <Button href={url} target="_blank" rel="noopener noreferrer" size="sm" variant="glass" iconRight={ArrowUpRight}>Apply<span className="sr-only"> to {job.title} (opens in a new tab)</span></Button>}
         <Button size="sm" icon={Target} onClick={onAnalyze}>Analyze fit for this job</Button>
         <Button size="sm" variant="glass" icon={Wand2} onClick={onTailor}>Tailor for this job</Button>
+        {saveState?.status === "saved" ? (
+          <Button size="sm" variant="glass" icon={Check} onClick={() => onViewSaved(saveState.id)}>
+            Saved · View
+          </Button>
+        ) : (
+          <Button size="sm" variant="glass" icon={Bookmark} loading={saveState?.status === "saving"} onClick={() => onSave(false)}>
+            Save to tracker
+          </Button>
+        )}
       </div>
+      {saveState?.status === "duplicate" && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber/25 bg-amber/10 px-3.5 py-2 text-xs text-espresso">
+          <span>Already in your tracker ({saveState.dupCompany} — {saveState.dupRole}).</span>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => onViewSaved(saveState.id)} className="font-semibold underline">
+              Open existing
+            </button>
+            <button type="button" onClick={() => onSave(true)} className="font-medium text-mocha hover:text-espresso">
+              Save anyway
+            </button>
+          </div>
+        </div>
+      )}
+      {saveState?.status === "error" && (
+        <p role="alert" className="mt-2 text-xs text-clay">{saveState.message}</p>
+      )}
     </li>
   );
 }
@@ -64,6 +98,7 @@ export default function Jobs() {
   const [error, setError] = useState(null);
   const [queryError, setQueryError] = useState(null);
   const [elapsed, setElapsed] = useState(0);
+  const [savedMap, setSavedMap] = useState({}); // { [jobKey]: { status, id, dupCompany, dupRole, message } }
   const timer = useRef();
   useEffect(() => () => clearInterval(timer.current), []);
 
@@ -115,6 +150,44 @@ export default function Jobs() {
   const tailorJob = (job) => {
     setState({ jd: job.description, jobTitle: job.title });
     navigate("/app/tailor");
+  };
+
+  const saveJobToTracker = async (job, key, allowDuplicate = false) => {
+    if (savedMap[key]?.status === "saving") return;
+    setSavedMap((m) => ({ ...m, [key]: { status: "saving" } }));
+    try {
+      const res = await trackerRepo.createApplication(
+        {
+          company: job.company || "Unknown company",
+          role: job.title || "Untitled role",
+          location: job.location || "",
+          url: job.url || "",
+          source: mapSource(job.source),
+          status: "saved",
+        },
+        { allowDuplicate },
+      );
+      if (!res.application && res.duplicates?.length) {
+        const d = res.duplicates[0].application;
+        setSavedMap((m) => ({
+          ...m,
+          [key]: { status: "duplicate", id: d.id, dupCompany: d.company, dupRole: d.role },
+        }));
+        return;
+      }
+      if (job.description?.trim()) {
+        await trackerRepo.addDocument({
+          applicationId: res.application.id,
+          kind: "jd",
+          label: `${job.company || "Job"} — ${job.title || "JD"}`,
+          text: job.description,
+          contentHash: hashInputs(job.description, ""),
+        });
+      }
+      setSavedMap((m) => ({ ...m, [key]: { status: "saved", id: res.application.id } }));
+    } catch (e) {
+      setSavedMap((m) => ({ ...m, [key]: { status: "error", message: e?.message || "Could not save." } }));
+    }
   };
 
   const toggleSite = (s) => setJobs({ sites: j.sites.includes(s) ? j.sites.filter((x) => x !== s) : [...j.sites, s] });
@@ -213,7 +286,22 @@ export default function Jobs() {
               {j.results.length > 0 ? (
                 <>
                   <p className="mb-5 mt-1 text-sm text-mocha">Scores are estimates: check each posting yourself.</p>
-                  <ul className="space-y-4">{j.results.map((job, i) => <JobCard key={`${job.url}-${i}`} job={job} onAnalyze={() => analyzeJob(job)} onTailor={() => tailorJob(job)} />)}</ul>
+                  <ul className="space-y-4">
+                    {j.results.map((job, i) => {
+                      const key = `${job.url || job.title}-${i}`;
+                      return (
+                        <JobCard
+                          key={key}
+                          job={job}
+                          onAnalyze={() => analyzeJob(job)}
+                          onTailor={() => tailorJob(job)}
+                          onSave={(force) => saveJobToTracker(job, key, force)}
+                          saveState={savedMap[key]}
+                          onViewSaved={(id) => navigate(`/app/tracker?a=${encodeURIComponent(id)}`)}
+                        />
+                      );
+                    })}
+                  </ul>
                 </>
               ) : (
                 <GlassCard className="mt-4 flex items-center gap-4"><Compass className="size-6 text-gold" aria-hidden /><p className="text-mocha">Try broader keywords, a longer time window or a different source.</p></GlassCard>

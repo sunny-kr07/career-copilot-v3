@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Compass, FileDown, MessageCircle, PenLine, Target } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, Check, Compass, FileDown, ListChecks, MessageCircle, PenLine, Settings2, Target } from "lucide-react";
 import { PageHeader } from "../../components/workspace/PageHeader";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -34,6 +34,18 @@ const SECTIONS = [
     ],
     cta: { to: "/app/jobs", label: "Find jobs" },
   },
+  {
+    id: "tracker",
+    icon: BriefcaseBusiness,
+    eyebrow: "Section 3",
+    title: "Job tracker",
+    text: "Keep every application, stage change, note, and backup in one quiet place stored locally in this browser.",
+    features: [
+      { icon: ListChecks, label: "Search, filter, and track 10 stages", to: "/app/tracker" },
+      { icon: Settings2, label: "JSON backup/restore and safe CSV export", to: "/app/tracker/settings" },
+    ],
+    cta: { to: "/app/tracker", label: "Open tracker" },
+  },
 ];
 
 export default function Home() {
@@ -47,11 +59,11 @@ export default function Home() {
     <>
       <PageHeader eyebrow="Workspace" title="What would you like to do?">
         {resume
-          ? "Your resume is ready. Choose a path below. The two sections work independently."
-          : "Add your resume above, then choose a path. The two sections work independently."}
+          ? "Your resume is ready. Choose a path below. All three sections work independently."
+          : "Add your resume above, or jump straight into Job tracker. All three sections work independently."}
       </PageHeader>
 
-      <div className="grid gap-5 md:grid-cols-2">
+      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
         {SECTIONS.map(({ id, icon: Icon, eyebrow, title, text, features, cta }) => (
           <GlassCard key={id} as="section" aria-labelledby={`home-${id}`} strong padded="lg" hover className="flex flex-col">
             <div className="flex items-start justify-between gap-3">

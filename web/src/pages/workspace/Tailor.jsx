@@ -5,6 +5,7 @@ import { ResumePreview } from "../../components/tailor/ResumePreview";
 import { SavedVersions } from "../../components/tailor/SavedVersions";
 import { StructureEditor } from "../../components/tailor/StructureEditor";
 import { SuggestionsPanel } from "../../components/tailor/SuggestionsPanel";
+import { AttachToTracker } from "../../components/tracker/AttachToTracker";
 import { PageHeader } from "../../components/workspace/PageHeader";
 import { Alert } from "../../components/ui/Alert";
 import { Button } from "../../components/ui/Button";
@@ -560,7 +561,7 @@ export default function Tailor() {
             <span>I reviewed every line and confirm all claims, tools, and numbers are true.</span>
           </label>
 
-          <div className="flex flex-wrap gap-2.5">
+          <div className="flex flex-wrap items-center gap-3">
             <Button
               size="sm"
               icon={Download}
@@ -569,6 +570,15 @@ export default function Tailor() {
             >
               Download PDF
             </Button>
+            <AttachToTracker
+              buttonLabel="Attach to tracked job"
+              buildDocument={() => ({
+                kind: "resume",
+                label: [tailor.doc?.name || resume?.name || "Tailored resume", jobTitle].filter(Boolean).join(" — "),
+                text: docToPlainText(previewDoc),
+                data: { doc: previewDoc, design },
+              })}
+            />
           </div>
         </GlassCard>
       )}

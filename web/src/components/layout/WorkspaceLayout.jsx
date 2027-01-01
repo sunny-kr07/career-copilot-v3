@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, Check, Compass, LayoutGrid, Lock, FileDown, FilePenLine, MessageCircle, PenLine, ShieldCheck, Target, Trash2 } from "lucide-react";
+import { ArrowLeft, BarChart3, BriefcaseBusiness, CalendarCheck2, Check, Compass, Kanban, LayoutGrid, Lock, FileDown, FilePenLine, ListChecks, MessageCircle, PenLine, Settings2, ShieldCheck, Target, Trash2 } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { resetSession, useSession } from "../../lib/store";
 import { useHealth } from "../../lib/useHealth";
@@ -23,17 +23,29 @@ const SECTIONS = [
     ],
   },
   {
-    id: "jobs", label: "Job finder", short: "Job finder", icon: Compass,
+    id: "jobs", label: "Job finder", short: "Jobs", icon: Compass,
     blurb: "Discover roles that fit your resume",
     items: [{ to: "/app/jobs", label: "Discover jobs", short: "Jobs", icon: Compass, hint: "Roles that fit your resume" }],
+  },
+  {
+    id: "tracker", label: "Job tracker", short: "Tracker", icon: BriefcaseBusiness,
+    blurb: "Track applications in this browser",
+    items: [
+      { to: "/app/tracker", end: true, label: "Today", short: "Today", icon: CalendarCheck2, hint: "Tasks, interviews, and quiet apps" },
+      { to: "/app/tracker/all", label: "All applications", short: "All", icon: ListChecks, hint: "Search, filter, and track stages" },
+      { to: "/app/tracker/board", label: "Board", short: "Board", icon: Kanban, hint: "Move applications across stages" },
+      { to: "/app/tracker/insights", label: "Insights", short: "Insights", icon: BarChart3, hint: "Rates, sources, and skill gaps" },
+      { to: "/app/tracker/settings", label: "Settings", short: "Settings", icon: Settings2, hint: "Backup, export, and storage" },
+    ],
   },
 ];
 
 function useSection() {
   const { pathname } = useLocation();
-  if (pathname.startsWith("/app/jobs")) return SECTIONS[1];
+  if (pathname.startsWith("/app/jobs")) return SECTIONS.find((s) => s.id === "jobs");
+  if (pathname.startsWith("/app/tracker")) return SECTIONS.find((s) => s.id === "tracker");
   if (pathname === "/app" || pathname === "/app/") return null; // workspace home
-  return SECTIONS[0];
+  return SECTIONS.find((s) => s.id === "analysis");
 }
 
 const itemCls = (active) =>
@@ -82,7 +94,7 @@ function ClearSession() {
       )}
     >
       <Trash2 className="size-4" aria-hidden />
-      {confirm ? "Click again to clear everything" : "Clear session"}
+      {confirm ? "Click again (tracker kept)" : "Clear session"}
     </button>
   );
 }
@@ -93,7 +105,8 @@ export function WorkspaceLayout() {
   const { health, error } = useHealth();
   const { pathname } = useLocation();
   const section = useSection();
-  const wide = pathname.startsWith("/app/tailor");
+  const isTracker = pathname.startsWith("/app/tracker");
+  const wide = pathname.startsWith("/app/tailor") || isTracker;
 
   return (
     <div className="relative isolate min-h-dvh">
@@ -156,7 +169,7 @@ export function WorkspaceLayout() {
               )}
               <p className="flex items-start gap-2 px-3 text-[11px] leading-snug text-mocha">
                 <ShieldCheck className="mt-px size-3.5 shrink-0 text-gold" aria-hidden />
-                Resume is sent to Gemini to generate results. Nothing is saved to disk.
+                Resume goes to Gemini for AI results. Job tracker stays in this browser and survives Clear session.
               </p>
               <div className="space-y-0.5 border-t border-white/60 pt-2">
                 <ClearSession />
@@ -184,11 +197,12 @@ export function WorkspaceLayout() {
                 key={sec.id} to={sec.items[0].to} end
                 aria-current={section.id === sec.id ? "page" : undefined}
                 className={cn(
-                  "flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium transition-colors",
+                  "flex flex-1 items-center justify-center gap-1 rounded-full px-2.5 py-2 text-[13px] font-medium transition-colors sm:gap-1.5 sm:px-3 sm:text-sm",
                   section.id === sec.id ? "bg-espresso text-ivory" : "text-mocha",
                 )}
               >
-                <sec.icon className="size-4" aria-hidden />{sec.label}
+                <sec.icon className="size-4 shrink-0" aria-hidden />
+                <span className="truncate">{sec.short}</span>
               </NavLink>
             ))}
           </div>}
@@ -197,10 +211,10 @@ export function WorkspaceLayout() {
               {health && !health.api_key && (
                 <Alert tone="error" className="mb-6 lg:hidden">No API key found. Add GOOGLE_API_KEY to your .env file and restart the API.</Alert>
               )}
-              <ResumeBar />
+              {!isTracker && <ResumeBar />}
               <Outlet />
               <p className="mt-12 text-center text-xs text-mocha lg:hidden">
-                Your resume is sent to Google's Gemini API to generate results. Nothing is saved to disk.
+                Resume text goes to Google&apos;s Gemini API for AI features. Job tracker data stays in this browser and survives Clear session.
               </p>
             </div>
           </main>

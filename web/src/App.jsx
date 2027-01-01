@@ -13,6 +13,12 @@ const Tailor = lazy(() => import("./pages/workspace/Tailor"));
 const Letter = lazy(() => import("./pages/workspace/Letter"));
 const Coach = lazy(() => import("./pages/workspace/Coach"));
 const Report = lazy(() => import("./pages/workspace/Report"));
+const TrackerLayout = lazy(() => import("./pages/workspace/tracker/TrackerLayout"));
+const TrackerToday = lazy(() => import("./pages/workspace/tracker/Today"));
+const TrackerAll = lazy(() => import("./pages/workspace/tracker/All"));
+const TrackerBoard = lazy(() => import("./pages/workspace/tracker/BoardView"));
+const TrackerInsights = lazy(() => import("./pages/workspace/tracker/Insights"));
+const TrackerSettings = lazy(() => import("./pages/workspace/tracker/Settings"));
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
@@ -39,6 +45,13 @@ export default function App() {
             <Route path="letter" element={<Letter />} />
             <Route path="coach" element={<Coach />} />
             <Route path="report" element={<Report />} />
+            <Route path="tracker" element={<TrackerLayout />}>
+              <Route index element={<TrackerToday />} />
+              <Route path="all" element={<TrackerAll />} />
+              <Route path="board" element={<TrackerBoard />} />
+              <Route path="insights" element={<TrackerInsights />} />
+              <Route path="settings" element={<TrackerSettings />} />
+            </Route>
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>
