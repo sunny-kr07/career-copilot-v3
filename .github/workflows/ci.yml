@@ -30,8 +30,13 @@ jobs:
           node --input-type=module -e '
             import assert from "node:assert/strict";
             import { buildPrintHtml, FULL_BLEED_TEMPLATES, MIN_BODY_PT } from "./web/src/lib/printResume.js";
-            import { applyEdits, clearDecisionsForChangedLines, computeCoverage } from "./web/src/lib/tailor.js";
+            import { applyEdits, clearDecisionsForChangedLines, computeCoverage, emptyTailorSuggestions } from "./web/src/lib/tailor.js";
             import { docToPlainText, listVersions, saveVersion, renameVersion, deleteVersion } from "./web/src/lib/versions.js";
+            const empty1 = emptyTailorSuggestions();
+            const empty2 = emptyTailorSuggestions();
+            assert.deepEqual(empty1, { edits: [], decisions: {}, answers: [], gaps: [], jdTerms: [], editsKey: null });
+            assert.notEqual(empty1.edits, empty2.edits);
+            assert.notEqual(empty1.decisions, empty2.decisions);
             assert.equal(MIN_BODY_PT, 9);
             assert.ok(FULL_BLEED_TEMPLATES.has("slate"));
             const html = buildPrintHtml({ sourceHtml: "<div><p>LAST</p></div>", isBleed: true });

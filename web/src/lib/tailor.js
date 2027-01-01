@@ -298,6 +298,18 @@ export function getTemplatePreset(id = "ledger") {
 
 export const DEFAULT_DESIGN = getTemplatePreset("ledger");
 
+/** Fresh empty suggestion state used when replacing the structured document. */
+export function emptyTailorSuggestions() {
+  return {
+    edits: [],
+    decisions: {},
+    answers: [],
+    gaps: [],
+    jdTerms: [],
+    editsKey: null,
+  };
+}
+
 function lineTextMap(doc) {
   const map = new Map();
   for (const sec of doc?.sections || []) {

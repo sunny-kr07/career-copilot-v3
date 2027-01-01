@@ -13,8 +13,8 @@ import { Tabs, tabPanelProps } from "../../components/ui/Tabs";
 import { api } from "../../lib/api";
 import { printResume } from "../../lib/printResume";
 import { cn } from "../../lib/cn";
-import { commitTailor, redoTailor, setState, setTailor, undoTailor, useSession } from "../../lib/store";
-import { DEFAULT_DESIGN, applyEdits, clearDecisionsForChangedLines } from "../../lib/tailor";
+import { commitTailor, getState, redoTailor, setState, setTailor, undoTailor, useSession } from "../../lib/store";
+import { DEFAULT_DESIGN, applyEdits, clearDecisionsForChangedLines, emptyTailorSuggestions } from "../../lib/tailor";
 import { docToPlainText } from "../../lib/versions";
 import { useHealth } from "../../lib/useHealth";
 import { usePageTitle } from "../../lib/usePageTitle";
@@ -97,20 +97,44 @@ export default function Tailor() {
       setError("No API key found. Add GOOGLE_API_KEY to your .env file and restart the API.");
       return;
     }
+    const reqResumeText = resume.text;
+    const reqSourceKey = currentKey;
+    const reqDocId = tailor.docId;
+    const reqStructureId = crypto.randomUUID();
+    setTailor({ structureReqId: reqStructureId });
+    const isCurrent = () => {
+      const s = getState();
+      return (
+        !!s.resume &&
+        s.resume.text === reqResumeText &&
+        s.tailor.docId === reqDocId &&
+        s.tailor.structureReqId === reqStructureId
+      );
+    };
     setBusy(true);
     setError(null);
     try {
-      const result = await api.structureResume(resume.text);
+      const result = await api.structureResume(reqResumeText);
+      if (!isCurrent()) return;
       setTailor({
+        docId: crypto.randomUUID(),
         doc: result.doc,
         unplaced: result.unplaced || [],
-        sourceKey: currentKey,
+        sourceKey: reqSourceKey,
         history: { past: [], future: [] },
+        ...emptyTailorSuggestions(),
       });
+      setScoreCompare(null);
+      setTailorError(null);
+      setScoreError(null);
+      setTailorBusy(false);
+      setScoreBusy(false);
       setTab("content");
       setMobileView("edit");
     } catch (e) {
-      setError(e.message);
+      if (isCurrent()) {
+        setError(e.message);
+      }
     } finally {
       setBusy(false);
     }
@@ -122,13 +146,19 @@ export default function Tailor() {
       setTailorError("No API key found. Add GOOGLE_API_KEY to your .env file and restart the API.");
       return;
     }
+    const reqDocId = tailor.docId;
+    const reqDoc = tailor.doc;
+    const reqJd = jd;
+    const reqAnswers = tailor.answers || [];
     setTailorBusy(true);
     setTailorError(null);
     try {
-      const result = await api.tailorResume(tailor.doc, jd, tailor.answers || []);
-      // Preserve earlier decided edits when regenerating with gap answers; append only new ones.
-      const prevDecisions = tailor.decisions || {};
-      const keptEdits = (tailor.edits || []).filter((e) => prevDecisions[e.id]?.status);
+      const result = await api.tailorResume(reqDoc, reqJd, reqAnswers);
+      const latest = getState().tailor;
+      if (!latest.doc || latest.docId !== reqDocId) return;
+      // Preserve earlier decided edits (including clicks made during regeneration); append only new ones.
+      const prevDecisions = latest.decisions || {};
+      const keptEdits = (latest.edits || []).filter((e) => prevDecisions[e.id]?.status);
       const keptKeys = new Set(keptEdits.map((e) => `${e.op}:${e.target_id}`));
       const incoming = (result.edits || [])
         .filter((e) => !keptKeys.has(`${e.op}:${e.target_id}`))
@@ -138,12 +168,18 @@ export default function Tailor() {
         jdTerms: result.jd_terms || [],
         gaps: result.gaps || [],
         decisions: prevDecisions,
-        editsKey: hashInputs(JSON.stringify(tailor.doc), jd || ""),
+        editsKey: hashInputs(JSON.stringify(reqDoc), reqJd || ""),
       });
     } catch (e) {
-      setTailorError(e.message);
+      const latest = getState().tailor;
+      if (latest.doc && latest.docId === reqDocId) {
+        setTailorError(e.message);
+      }
     } finally {
-      setTailorBusy(false);
+      const latest = getState().tailor;
+      if (latest.doc && latest.docId === reqDocId) {
+        setTailorBusy(false);
+      }
     }
   };
 
@@ -176,34 +212,47 @@ export default function Tailor() {
       setScoreError("No API key found. Add GOOGLE_API_KEY to your .env file and restart the API.");
       return;
     }
+    const reqDocId = tailor.docId;
+    const baseText = docToPlainText(tailor.doc);
+    const tailoredText = docToPlainText(previewDoc);
+    const reqJd = jd;
     setScoreBusy(true);
     setScoreError(null);
     try {
-      const baseText = docToPlainText(tailor.doc);
-      const tailoredText = docToPlainText(previewDoc);
       if (baseText === tailoredText) {
-        const single = await api.analyze(baseText, jd);
+        const single = await api.analyze(baseText, reqJd);
+        const latest = getState().tailor;
+        if (!latest.doc || latest.docId !== reqDocId) return;
         const s = Math.round(single?.overall_score ?? 0);
         setScoreCompare({ before: s, after: s, delta: 0 });
         return;
       }
       const [before, after] = await Promise.all([
-        api.analyze(baseText, jd),
-        api.analyze(tailoredText, jd),
+        api.analyze(baseText, reqJd),
+        api.analyze(tailoredText, reqJd),
       ]);
+      const latest = getState().tailor;
+      if (!latest.doc || latest.docId !== reqDocId) return;
       const beforeScore = Math.round(before?.overall_score ?? 0);
       const afterScore = Math.round(after?.overall_score ?? 0);
       setScoreCompare({ before: beforeScore, after: afterScore, delta: afterScore - beforeScore });
     } catch (e) {
-      setScoreError(e.message);
+      const latest = getState().tailor;
+      if (latest.doc && latest.docId === reqDocId) {
+        setScoreError(e.message);
+      }
     } finally {
-      setScoreBusy(false);
+      const latest = getState().tailor;
+      if (latest.doc && latest.docId === reqDocId) {
+        setScoreBusy(false);
+      }
     }
   };
 
   const loadSavedVersion = (data) => {
     if (!data?.doc) return;
     setTailor({
+      docId: crypto.randomUUID(),
       doc: data.doc,
       unplaced: data.unplaced || [],
       design: data.design || DEFAULT_DESIGN,
@@ -218,6 +267,10 @@ export default function Tailor() {
       setState({ jd: data.jd });
     }
     setScoreCompare(null);
+    setTailorError(null);
+    setScoreError(null);
+    setTailorBusy(false);
+    setScoreBusy(false);
   };
 
   const applyManualDocChange = useCallback(
