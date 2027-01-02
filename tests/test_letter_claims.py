@@ -58,6 +58,10 @@ def test_growing_into_exempts_only_the_missing_skill_not_numbers_or_other_claims
     assert ("number", "doubled") in by_code
     assert ("number", "50%") in by_code
 
+    # Leading dot on .NET must be preserved when exempting after "growing into"
+    dotnet_letter = "I am keen to build on Python by growing into .NET."
+    assert find_unsupported_claims(dotnet_letter, RESUME, jd_terms=[".NET"]) == []
+
 
 def test_company_and_role_names_are_exempt():
     letter = (

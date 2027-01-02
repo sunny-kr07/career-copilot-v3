@@ -34,12 +34,12 @@ export default function Letter() {
 
   // Re-check for gap-pointing wording and unsupported claims after the user stops editing.
   useEffect(() => {
-    if (!letter.text || !resume?.text || letter.text === checked.current) return;
+    if (!letter.text || letter.text === checked.current) return;
     const t = setTimeout(async () => {
       try {
         const { flagged, claim_warnings = [] } = await api.checkLetter({
           text: letter.text,
-          resume: resume.text,
+          resume: resume?.text || "",
           role: jobTitle || "",
           jd_terms: missingTerms,
         });

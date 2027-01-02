@@ -99,7 +99,7 @@ def find_unsupported_claims(
     exempt_terms: set[str] = set()
     m_grow = _GROWING_INTO_RE.search(masked)
     if m_grow:
-        raw_skill = m_grow.group(1).strip(".,;:!?()[]\"'")
+        raw_skill = m_grow.group(1).lstrip(",;:!?()[]\"'").rstrip(".,;:!?()[]\"'")
         low_skill = raw_skill.lower()
         # Check which listed/JD term matches at the start of the "growing into" phrase
         for candidate in list(jd_terms or []) + list(COMMON_TECH_TERMS):
