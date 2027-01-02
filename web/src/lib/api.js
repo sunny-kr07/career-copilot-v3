@@ -50,7 +50,11 @@ export const api = {
   tailorResume: (doc, jd, answers = []) => post("/api/tailor", { doc, jd, answers }).then((r) => r.json()),
   extractTrackerJob: (text) => post("/api/tracker/extract", { text }).then((r) => r.json()),
   letter: (payload) => post("/api/letter", payload).then((r) => r.json()),
-  checkLetter: (text) => post("/api/letter/check", { text }).then((r) => r.json()),
+  checkLetter: (payload) =>
+    post(
+      "/api/letter/check",
+      typeof payload === "string" ? { text: payload } : payload,
+    ).then((r) => r.json()),
   suggestions: (analysis) => post("/api/coach/suggestions", { analysis }).then((r) => r.json()),
   roles: (resume) => post("/api/roles", { resume }).then((r) => r.json()),
   jobs: (payload) => post("/api/jobs", payload).then((r) => r.json()),

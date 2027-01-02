@@ -27,7 +27,7 @@ from core.analyzer import analyze  # noqa: E402
 from core.coach import CoachError, coach_stream, suggested_questions  # noqa: E402
 from core.experience import describe, infer_experience  # noqa: E402
 from core.export import build_pdf  # noqa: E402
-from core.generators import cover_letter, find_violations  # noqa: E402
+from core.generators import cover_letter, find_unsupported_claims, find_violations  # noqa: E402
 from core.jobs import (  # noqa: E402
     JOBSPY_SITES, MAX_QUERIES, JobFetchError, dedupe, fetch_adzuna, fetch_jobspy, fetch_remote,
     filter_experience, filter_recent, split_queries,
@@ -90,6 +90,8 @@ class AnalyzeIn(BaseModel):
 class LetterIn(AnalyzeIn):
     analysis: dict
     tone: str = "confident"
+    company: str = ""
+    role: str = ""
 
 
 class CoachIn(AnalyzeIn):
@@ -169,16 +171,41 @@ def run_analysis(body: AnalyzeIn, request: Request) -> dict:
 def run_letter(body: LetterIn, request: Request) -> dict:
     check_rate_limit(request, bucket="letter", max_requests=15, window_s=60)
     a = to_analysis(body.analysis)
+    resume_text = body.resume[:limit()]
+    jd_text = body.jd.strip()[:limit()]
+    missing_terms = [s.skill for s in a.missing_skills]
     try:
-        text = cover_letter(body.resume[:limit()], body.jd.strip()[:limit()], a, tone=body.tone.lower())
+        text = cover_letter(resume_text, jd_text, a, tone=body.tone.lower())
     except Exception as e:
         raise fail(e)
-    return {"text": text, "flagged": find_violations(text)}
+    return {
+        "text": text,
+        "flagged": find_violations(text),
+        "claim_warnings": find_unsupported_claims(
+            text, resume_text, company=body.company, role=body.role, jd_terms=missing_terms
+        ),
+    }
 
 
 @app.post("/api/letter/check")
 def check_letter(body: dict) -> dict:
-    return {"flagged": find_violations(str(body.get("text", "")))}
+    text = str(body.get("text", ""))
+    resume_text = str(body.get("resume", ""))[:limit()]
+    company = str(body.get("company", ""))
+    role = str(body.get("role", ""))
+    jd_terms = body.get("jd_terms") if isinstance(body.get("jd_terms"), list) else []
+    warnings = (
+        find_unsupported_claims(
+            text,
+            resume_text,
+            company=company,
+            role=role,
+            jd_terms=[str(t) for t in jd_terms],
+        )
+        if resume_text
+        else []
+    )
+    return {"flagged": find_violations(text), "claim_warnings": warnings}
 
 
 @app.post("/api/coach/suggestions")

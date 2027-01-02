@@ -29,27 +29,41 @@ export default function Letter() {
 
   const patch = (p) => setState((s) => ({ letter: { ...s.letter, ...p } }));
 
-  // Re-check for gap-pointing wording a moment after the user stops editing.
+  const missingTerms = (analysis?.missing_skills || []).map((s) => s.skill).filter(Boolean);
+  const claimWarnings = letter.claimWarnings || [];
+
+  // Re-check for gap-pointing wording and unsupported claims after the user stops editing.
   useEffect(() => {
-    if (!letter.text || letter.text === checked.current) return;
+    if (!letter.text || !resume?.text || letter.text === checked.current) return;
     const t = setTimeout(async () => {
       try {
-        const { flagged } = await api.checkLetter(letter.text);
+        const { flagged, claim_warnings = [] } = await api.checkLetter({
+          text: letter.text,
+          resume: resume.text,
+          role: jobTitle || "",
+          jd_terms: missingTerms,
+        });
         checked.current = letter.text;
-        patch({ flagged });
+        patch({ flagged, claimWarnings: claim_warnings });
       } catch { /* the check is advisory; ignore failures */ }
     }, 700);
     return () => clearTimeout(t);
-  }, [letter.text]);
+  }, [letter.text, resume?.text, jobTitle]);
 
   if (!analysis || !resume) return (<><PageHeader eyebrow="Resume analysis" title="Cover letter" /><NeedsAnalysis resume={!!resume} what="A cover letter" /></>);
 
   const generate = async () => {
     setBusy(true); setError(null);
     try {
-      const { text, flagged } = await api.letter({ resume: resume.text, jd, analysis, tone: letter.tone });
+      const { text, flagged, claim_warnings = [] } = await api.letter({
+        resume: resume.text,
+        jd,
+        analysis,
+        tone: letter.tone,
+        role: jobTitle || "",
+      });
       checked.current = text;
-      patch({ text, flagged });
+      patch({ text, flagged, claimWarnings: claim_warnings });
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
 
@@ -71,6 +85,15 @@ export default function Letter() {
           <div className="mt-8 space-y-4">
             <Textarea label="Your letter (edit freely)" rows={16} value={letter.text} onChange={(e) => patch({ text: e.target.value })} right={<span className="text-sm tabular-nums text-mocha">{wordCount(letter.text)} words</span>} />
             {letter.flagged.length > 0 && <Alert tone="warn">The draft contains wording that points at a gap ({letter.flagged.join(", ")}). Consider rewording it positively.</Alert>}
+            {claimWarnings.length > 0 && (
+              <Alert tone="warn">
+                Potential unsupported claims not found in your resume:{" "}
+                <span className="font-medium">
+                  {claimWarnings.map((w) => w.value).join(", ")}
+                </span>
+                . Verify each one before sending.
+              </Alert>
+            )}
             {hasPlaceholders && <Alert tone="info">Replace the bracketed placeholders, such as [Company], before sending.</Alert>}
             <p className="text-sm text-mocha">Always read the letter and make sure every claim is true for you.</p>
             <div className="flex flex-wrap items-center gap-2">

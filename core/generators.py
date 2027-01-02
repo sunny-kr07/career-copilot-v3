@@ -2,6 +2,14 @@ import re
 
 from core.llm import get_llm, as_text, invoke_with_retry
 from core.schemas import Analysis
+from core.verify import (
+    COMMON_TECH_TERMS,
+    TECH_TOKEN_RE,
+    _check_numbers,
+    _check_strength,
+    _contains_term,
+    _term_pattern,
+)
 
 COVER_SYSTEM = """You write concise, professional cover letters for job applications.
 
@@ -50,6 +58,12 @@ FORBIDDEN_PATTERNS = [
 ]
 
 
+_GROWING_INTO_RE = re.compile(
+    r"\bgrowing into\s+([A-Za-z0-9+#./-]+(?:\s+[A-Za-z0-9+#./-]+)?)",
+    re.I,
+)
+
+
 def find_violations(letter: str) -> list[str]:
     low = letter.lower()
     found = []
@@ -58,6 +72,86 @@ def find_violations(letter: str) -> list[str]:
         if match:
             found.append(match.group(0))
     return found
+
+
+def find_unsupported_claims(
+    letter: str,
+    resume: str,
+    company: str = "",
+    role: str = "",
+    jd_terms: list[str] | None = None,
+) -> list[dict]:
+    """Check a cover letter for numbers, listed tech/JD terms, and strength words absent from resume.
+
+    Does NOT run the capitalised-word heuristic. Masks company/role names and exempts ONLY
+    the skill immediately following "growing into" (numbers and other claims are still checked).
+    """
+    if not letter or not resume:
+        return []
+
+    masked = letter
+    for phrase in (company, role):
+        p = (phrase or "").strip()
+        if p:
+            masked = _term_pattern(p).sub(" ", masked)
+
+    # Identify skill phrase exempted after the first "growing into ..."
+    exempt_terms: set[str] = set()
+    m_grow = _GROWING_INTO_RE.search(masked)
+    if m_grow:
+        raw_skill = m_grow.group(1).strip(".,;:!?()[]\"'")
+        low_skill = raw_skill.lower()
+        # Check which listed/JD term matches at the start of the "growing into" phrase
+        for candidate in list(jd_terms or []) + list(COMMON_TECH_TERMS):
+            c = (candidate or "").strip()
+            if c and (low_skill == c.lower() or low_skill.startswith(c.lower() + " ")):
+                exempt_terms.add(c.lower())
+        for tm in TECH_TOKEN_RE.finditer(raw_skill):
+            if tm.start() == 0:
+                exempt_terms.add(tm.group(0).lower())
+        if not exempt_terms and raw_skill:
+            exempt_terms.add(low_skill.split()[0])
+
+    flags = []
+    seen: set[tuple[str, str]] = set()
+
+    def add(code: str, value: str) -> None:
+        key = (code, value.strip().lower())
+        if not value.strip() or key in seen:
+            return
+        seen.add(key)
+        flags.append({"code": code, "value": value.strip()})
+
+    for f in _check_numbers(masked, resume):
+        add(f.code, f.value)
+
+    # Tech tokens with punctuation (C++, C#, .NET, CI/CD, ...)
+    for tm in TECH_TOKEN_RE.finditer(masked):
+        tok = tm.group(0)
+        if tok.lower() in exempt_terms:
+            continue
+        if not _contains_term(resume, tok):
+            add("term", tok)
+
+    # Common tech terms (case-insensitive)
+    for term in COMMON_TECH_TERMS:
+        if term.lower() in exempt_terms:
+            continue
+        if _contains_term(masked, term) and not _contains_term(resume, term):
+            add("term", term)
+
+    # Explicit JD / missing-skill terms
+    for term in jd_terms or []:
+        t = (term or "").strip()
+        if not t or t.lower() in exempt_terms:
+            continue
+        if _contains_term(masked, t) and not _contains_term(resume, t):
+            add("term", t)
+
+    for f in _check_strength(masked, resume):
+        add(f.code, f.value)
+
+    return flags
 
 
 def cover_letter(resume: str, jd: str, analysis: Analysis,
