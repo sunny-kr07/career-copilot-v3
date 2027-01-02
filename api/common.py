@@ -34,22 +34,34 @@ def limit() -> int:
     return getattr(config, "MAX_INPUT_CHARS", 30_000)
 
 
-def _trust_proxy() -> bool:
-    return os.getenv("TRUST_PROXY", "").strip().lower() in ("1", "true", "yes")
+def _trusted_proxy_hops() -> int:
+    raw = os.getenv("TRUSTED_PROXY_HOPS", "").strip()
+    if not raw:
+        return 0
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return 0
+
+
+def _client_ip(request: Request) -> str:
+    """Resolve client IP for rate limiting without trusting spoofable X-Forwarded-For entries.
+
+    When TRUSTED_PROXY_HOPS is N (> 0), selects the Nth entry from the RIGHT of X-Forwarded-For
+    (the entry appended by the outermost trusted proxy). Falls back to request.client.host when
+    unset, 0, or if fewer than N entries are present.
+    """
+    hops = _trusted_proxy_hops()
+    if hops > 0:
+        parts = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
+        if len(parts) >= hops:
+            return parts[-hops]
+    return request.client.host if request.client else "local"
 
 
 def check_rate_limit(request: Request, bucket: str, max_requests: int = 12, window_s: int = 60) -> None:
-    """Simple in-memory sliding-window per-client rate limiter (raises HTTP 429 on excess).
-
-    Ignores X-Forwarded-For unless TRUST_PROXY=true so callers cannot spoof IPs directly.
-    """
-    forwarded = request.headers.get("x-forwarded-for", "") if _trust_proxy() else ""
-    client_ip = (
-        forwarded.split(",")[0].strip()
-        if forwarded
-        else (request.client.host if request.client else "local")
-    )
-    key = (bucket, client_ip)
+    """Simple in-memory sliding-window per-client rate limiter (raises HTTP 429 on excess)."""
+    key = (bucket, _client_ip(request))
     now = time.monotonic()
     hits = _RATE_BUCKETS[key]
     while hits and now - hits[0] >= window_s:
