@@ -202,3 +202,34 @@ def test_lowercase_and_sentence_start_tech_terms_and_number_words_flagged():
     assert "thousands" in num_vals
     assert "three" in num_vals
 
+
+def test_number_units_multipliers_and_strength_verbs():
+    from core.verify import verify_text
+
+    source = "Built an API in Python for 200 users"
+
+    # Must flag
+    flags_10x = verify_text("Built an API in Python, 10x faster", source)
+    assert any(f.code == "number" and "10x" in f.value.lower() for f in flags_10x)
+
+    flags_doubled = verify_text("Built an API in Python, doubled throughput", source)
+    assert any(f.code == "number" and f.value.lower() == "doubled" for f in flags_doubled)
+
+    flags_200ms = verify_text("Built an API in Python for 200ms latency", source)
+    assert any(f.code == "number" and f.value.lower().replace(" ", "") == "200ms" for f in flags_200ms)
+
+    flags_200_ms_space = verify_text("Built an API in Python for 200 ms latency", source)
+    assert any(f.code == "number" and f.value.lower().replace(" ", "") == "200ms" for f in flags_200_ms_space)
+
+    flags_spear = verify_text("Spearheaded an API in Python", source)
+    assert any(f.code == "strength" and f.value.lower() == "spearheaded" for f in flags_spear)
+
+    # Negative tests: faithful rewrites, spaced units matching attached units, and S3/EC2
+    assert verify_text("Built an API in Python for 200 active users", source) == []
+    assert verify_text("Built an API with 200 ms latency", "Built an API with 200ms latency") == []
+    assert verify_text("Deployed API on S3 and EC2", "Deployed API on S3 and EC2") == []
+    # Ordinary rewrites using "transformed" and "drove" must not be flagged as noisy strength verbs
+    assert not any(f.code == "strength" for f in verify_text("Transformed API payload format in Python", source))
+    assert not any(f.code == "strength" for f in verify_text("Drove API bug fixes in Python", source))
+
+

@@ -13,8 +13,12 @@ from core.tailor_schemas import Answer, CheckedEdit, Edit, Flag, ResumeDoc
 
 PLACEHOLDER_RE = re.compile(r"\[add\b[^\]]*\]", re.I)
 
-# Numbers, percentages, k/m/b suffixes, and durations (e.g. "1,200", "40k", "99.9%", "3+").
-NUMBER_RE = re.compile(r"\b\d+(?:[.,]\d+)*(?:\s?%|[kKmMbB+])?(?=\b|[^A-Za-z0-9]|$)")
+# Numbers with optional attached/spaced compact unit (ms, %, x, k, m, b, +).
+# Following words like "users" or "active" are never treated as units.
+NUMBER_RE = re.compile(
+    r"(?<![A-Za-z0-9])\d+(?:[.,]\d+)*(?:\s?(?:ms|%|x|k|m|b|\+))?(?![A-Za-z0-9])",
+    re.I,
+)
 
 # Technical tokens with symbols that simple \b word boundaries miss.
 TECH_TOKEN_RE = re.compile(
@@ -36,11 +40,12 @@ COMMON_TECH_TERMS = (
     "tableau", "power bi", "looker", "prometheus", "grafana", "datadog", "linux", "nginx",
 )
 
-# Number words and vague scale terms (flagged with code="number" if absent from source).
+# Number words, multipliers, and vague scale terms (flagged with code="number" if absent from source).
 NUMBER_WORDS_RE = re.compile(
     r"\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
     r"fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|"
-    r"hundreds?|thousands?|millions?|billions?|dozens?|tens|several|numerous)\b",
+    r"hundreds?|thousands?|millions?|billions?|dozens?|tens|several|numerous|"
+    r"doubled?|tripled?|quadrupled?|halved?|twofold|threefold|fourfold|fivefold|tenfold)\b",
     re.I,
 )
 
@@ -52,6 +57,12 @@ STRENGTH_WORDS = (
     "owned",
     "architected",
     "managed",
+    "spearheaded",
+    "pioneered",
+    "championed",
+    "orchestrated",
+    "mastered",
+    "revolutionized",
     "expert",
     "proficient",
     "extensive",
