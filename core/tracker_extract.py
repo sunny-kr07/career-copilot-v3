@@ -79,18 +79,32 @@ def _norm(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip().casefold()
 
 
+_TOKEN_RE = re.compile(r"(?:\.[A-Za-z0-9]+|[A-Za-z0-9][A-Za-z0-9+#./-]*)")
+
+_DEADLINE_MARKER_RE = re.compile(
+    r"\b(?:apply\s+(?:by|before)|last\s+date(?:\s+to\s+apply)?|application\s+deadline|"
+    r"deadline|closes?\s+on|closing\s+date|due\s+(?:by|date)|submit\s+(?:by|before)|expires?\s+on)\b",
+    re.I,
+)
+
+
+def _whole_match(token: str, source: str) -> bool:
+    pat = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(token)}(?![A-Za-z0-9_+#])", re.I)
+    return bool(pat.search(source))
+
+
 def _found_in_text(value: str | None, source_norm: str) -> str | None:
     if not value:
         return None
     cleaned = re.sub(r"\s+", " ", value).strip()
     if not cleaned:
         return None
-    val_norm = cleaned.casefold()
-    if val_norm in source_norm:
+    if _whole_match(cleaned, source_norm):
         return cleaned
-    # Allow minor punctuation differences (e.g. "Bengaluru, India" vs "Bengaluru India")
-    tokens = [t for t in re.findall(r"[a-z0-9]+", val_norm) if len(t) >= 2]
-    if tokens and all(t in source_norm for t in tokens):
+    # Token fallback preserving C++, C#, .NET and matching EVERY token as a whole word
+    tokens = [t.rstrip(".,;:!?") for t in _TOKEN_RE.findall(cleaned)]
+    tokens = [t for t in tokens if t]
+    if tokens and all(_whole_match(t, source_norm) for t in tokens):
         return cleaned
     return None
 
@@ -107,41 +121,71 @@ def _validate_url(url: str | None, source: str) -> str | None:
     return cleaned
 
 
+def _has_deadline_marker_before(source: str, date_start: int) -> bool:
+    """Return True if a deadline marker appears before `date_start` in the same sentence or label.
+
+    Allows a label ending with ':' immediately on the previous line (e.g. 'Deadline:\\n20 Jan 2027').
+    """
+    prefix = source[:date_start]
+    # Limit to text since the previous sentence boundary (period/!/? followed by whitespace)
+    # or previous newline (unless the previous line ends with a colon label like "Deadline:")
+    lines = prefix.splitlines()
+    if not lines:
+        return False
+    current = lines[-1]
+    if current.strip() == "" and len(lines) >= 2 and lines[-2].rstrip().endswith(":"):
+        window = lines[-2]
+    elif len(lines) >= 2 and lines[-2].rstrip().endswith(":"):
+        window = lines[-2] + " " + current
+    else:
+        window = current
+    # Split off earlier sentences inside the same line (e.g. "Posted on 1 Jan 2027. Apply by 15 Jan 2027")
+    sentence_parts = re.split(r"(?<=[.!?])\s+", window)
+    clause = sentence_parts[-1] if sentence_parts else window
+    return bool(_DEADLINE_MARKER_RE.search(clause))
+
+
 def _extract_dates_from_text(source: str) -> set[str]:
-    """Collect valid YYYY-MM-DD calendar dates written explicitly in `source`."""
+    """Collect valid YYYY-MM-DD deadline dates preceded by a deadline marker in `source`."""
     found: set[str] = set()
 
-    def add(y: int, m: int, d: int) -> None:
+    def add(y: int, m: int, d: int, pos: int) -> None:
+        if not _has_deadline_marker_before(source, pos):
+            return
         try:
             found.add(date(y, m, d).isoformat())
         except ValueError:
             pass
 
     # ISO: 2027-01-15
-    for y, m, d in re.findall(r"\b(20\d{2})-(\d{1,2})-(\d{1,2})\b", source):
-        add(int(y), int(m), int(d))
+    for match in re.finditer(r"\b(20\d{2})-(\d{1,2})-(\d{1,2})\b", source):
+        y, m, d = match.groups()
+        add(int(y), int(m), int(d), match.start())
 
     # Numeric: 15/01/2027 or 01/15/2027 (allow both DMY and MDY conservatively)
-    for a, b, y in re.findall(r"\b(\d{1,2})[/.\-](\d{1,2})[/.\-](20\d{2})\b", source):
+    for match in re.finditer(r"\b(\d{1,2})[/.\-](\d{1,2})[/.\-](20\d{2})\b", source):
+        a, b, y = match.groups()
         ia, ib, iy = int(a), int(b), int(y)
-        add(iy, ib, ia)  # DMY
-        add(iy, ia, ib)  # MDY
+        add(iy, ib, ia, match.start())  # DMY
+        add(iy, ia, ib, match.start())  # MDY
 
     # Month name first: Jan 15, 2027 / January 15 2027
-    for mon_str, d_str, y_str in re.findall(
+    for match in re.finditer(
         r"\b([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d{2})\b", source
     ):
+        mon_str, d_str, y_str = match.groups()
         m = _MONTHS.get(mon_str.lower())
         if m:
-            add(int(y_str), m, int(d_str))
+            add(int(y_str), m, int(d_str), match.start())
 
     # Day first: 15 Jan 2027 / 15th January, 2027
-    for d_str, mon_str, y_str in re.findall(
+    for match in re.finditer(
         r"\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(20\d{2})\b", source
     ):
+        d_str, mon_str, y_str = match.groups()
         m = _MONTHS.get(mon_str.lower())
         if m:
-            add(int(y_str), m, int(d_str))
+            add(int(y_str), m, int(d_str), match.start())
 
     return found
 

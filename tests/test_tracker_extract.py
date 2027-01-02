@@ -119,3 +119,34 @@ def test_rate_limit_ignores_x_forwarded_for_unless_trusted(monkeypatch):
 
     assert statuses[:12] == [200] * 12
     assert statuses[12] == 429
+
+
+def test_whole_word_and_special_tech_token_matching():
+    # "Java" must NOT match inside "JavaScript"
+    res = sanitize_extracted(ExtractedJob(role="Java Developer"), "Hiring a JavaScript Developer in Pune.")
+    assert res.role is None
+
+    # Exact whole-word & symbol tokens must pass
+    assert sanitize_extracted(ExtractedJob(role="C++ Engineer"), "Hiring a C++ Engineer.").role == "C++ Engineer"
+    assert sanitize_extracted(ExtractedJob(role="C# Developer"), "Hiring a C# Developer.").role == "C# Developer"
+    assert sanitize_extracted(ExtractedJob(role=".NET Developer"), "Hiring a .NET Developer.").role == ".NET Developer"
+    # "C++" must NOT satisfy plain "C"
+    assert sanitize_extracted(ExtractedJob(role="C Developer"), "Hiring a C++ Developer.").role is None
+
+
+def test_deadline_requires_marker_before_date_in_same_sentence_or_label():
+    # Posted date must NEVER be accepted as deadline
+    assert sanitize_extracted(ExtractedJob(deadline="2027-01-01"), "Posted on 1 Jan 2027. Role: SWE.").deadline is None
+
+    both = "Posted on 1 Jan 2027. Apply by 15 Jan 2027."
+    assert sanitize_extracted(ExtractedJob(deadline="2027-01-01"), both).deadline is None
+    assert sanitize_extracted(ExtractedJob(deadline="2027-01-15"), both).deadline == "2027-01-15"
+
+    # Multi-line "Deadline:" label
+    multiline = "Backend Engineer\nDeadline:\n20 Jan 2027\nLocation: Remote"
+    assert sanitize_extracted(ExtractedJob(deadline="2027-01-20"), multiline).deadline == "2027-01-20"
+
+    # Other valid markers
+    assert sanitize_extracted(ExtractedJob(deadline="2027-02-05"), "Last date to apply is 5 Feb 2027.").deadline == "2027-02-05"
+    assert sanitize_extracted(ExtractedJob(deadline="2027-02-08"), "Applications closes on 2027-02-08.").deadline == "2027-02-08"
+
