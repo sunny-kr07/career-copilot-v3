@@ -2,10 +2,10 @@ import { EyeOff, HardDriveDownload, ShieldCheck, Trash2 } from "lucide-react";
 import { Reveal } from "../../components/ui/Reveal";
 
 const ITEMS = [
-  { icon: ShieldCheck, title: "Sent only to generate results", text: "Your resume text goes to Google’s Gemini API to produce your analysis, letter and coaching. Nothing else." },
+  { icon: ShieldCheck, title: "Sent only to generate results", text: "Your resume text, job descriptions, and any text you paste into Job Tracker quick-add go to Google’s Gemini API to produce results. Nothing else." },
   { icon: HardDriveDownload, title: "Nothing saved on the server", text: "Uploaded files are read in memory. Job tracker data stays in this browser’s IndexedDB and survives closing the tab." },
   { icon: Trash2, title: "Yours to wipe", text: "Clear session wipes your current analysis and resumes (it keeps the Job tracker). Erase tracker data separately in Tracker Settings." },
-  { icon: EyeOff, title: "Honest by design", text: "Rewrites and letters use only facts from your resume, so nothing you send is exaggerated." },
+  { icon: EyeOff, title: "Grounded & flagged for review", text: "Automated checks flag unsupported numbers, listed tools, and certain strength words — they cannot catch every nuance, so review everything before sending." },
 ];
 
 export function Privacy() {

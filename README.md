@@ -82,9 +82,30 @@ separately.
 
 -   Draft a job-specific cover letter using the resume and job
     description.
--   Check generated letter content for potentially unsupported or
-    invented claims.
+-   Check generated and edited letters for both gap-admitting wording
+    (`flagged`) and unsupported numbers, compact units/multipliers,
+    listed tech/JD terms, and strength words absent from the resume
+    (`claim_warnings`). Company/role names and the skill named after
+    `"growing into"` are exempt.
 -   Export a shareable PDF report of the analysis.
+
+### Job tracker
+
+-   Track applications locally in the browser (IndexedDB — survives
+    closing the tab and stays separate from **Clear session**).
+-   Views: **Today** (weekly goal, due/overdue tasks, upcoming
+    interviews & deadlines, quiet applications, recent activity),
+    **All applications** (search, filters, sort, stage trail),
+    **Board** (drag-and-drop, keyboard, and menu moves), **Insights**
+    (rates, stage distribution, 6-week activity, source/resume
+    breakdowns, most missed skills), and **Settings** (JSON/CSV
+    export & import, goals, delete tracker data).
+-   Popup application details with inline resume preview, cover letter
+    & document snapshots, tasks with `.ics` calendar downloads, and
+    contacts.
+-   One-click saves from **Discover jobs** and **Analyze**, attach
+    actions from **Tailor** and **Cover letter**, and optional
+    **Quick Add (AI)** paste-to-fill with user confirmation.
 
 ### Career coaching
 
@@ -169,7 +190,8 @@ separately.
   `POST`   `/api/resume/structure`    Structure resume text into editable sections
   `POST`   `/api/tailor`              Generate verified rewrite-only resume suggestions
   `POST`   `/api/letter`              Generate a tailored cover letter
-  `POST`   `/api/letter/check`        Check letter claims
+  `POST`   `/api/letter/check`        Check letter gap wording & unsupported claims against resume
+  `POST`   `/api/tracker/extract`     Extract grounded fields from a pasted job post (Quick Add AI)
   `POST`   `/api/coach/suggestions`   Get coaching suggestions
   `POST`   `/api/coach`               Career coaching conversation
   `POST`   `/api/roles`               Suggest relevant roles
@@ -205,8 +227,8 @@ Install the following before running locally:
 ### 1. Clone the repository
 
 ``` bash
-git clone https://github.com/sunny-kr07/ai-career-copilot-v2.git
-cd ai-career-copilot-v2
+git clone https://github.com/sunny-kr07/career-copilot-v3.git
+cd career-copilot-v3
 ```
 
 ### 2. Create a Python environment
@@ -339,6 +361,14 @@ server proxies `/api` requests to the local API at
   `CORS_ORIGINS`          Production              Comma-separated list of
                                                   allowed frontend
                                                   origins
+
+  `TRUSTED_PROXY_HOPS`    No                      Number of trusted
+                                                  reverse-proxy hops
+                                                  in front of Uvicorn
+                                                  (counts from the
+                                                  right of
+                                                  `X-Forwarded-For`);
+                                                  defaults to `0`
   -----------------------------------------------------------------------
 
 ## Deployment
