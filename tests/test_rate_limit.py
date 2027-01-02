@@ -23,8 +23,9 @@ def test_rate_limit_allows_within_window_then_blocks_429():
     assert "Too many requests" in exc_info.value.detail["message"]
 
 
-def test_rate_limit_isolates_forwarded_ips():
+def test_rate_limit_isolates_forwarded_ips(monkeypatch):
     _RATE_BUCKETS.clear()
+    monkeypatch.setenv("TRUST_PROXY", "true")
     r1 = _fake_request(forwarded="203.0.113.10, 10.0.0.1")
     r2 = _fake_request(forwarded="203.0.113.11, 10.0.0.1")
     check_rate_limit(r1, bucket="test_iso", max_requests=1, window_s=60)

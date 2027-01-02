@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Sparkles, X } from "lucide-react";
+import { api } from "../../lib/api";
 import { PRIORITIES, SOURCES, WORK_MODES } from "../../lib/tracker/status";
+
+const MAX_PASTE_CHARS = 20000;
 
 /**
  * Quick-add sheet (bottom sheet on mobile, centered modal on desktop).
@@ -22,6 +25,11 @@ export function AddSheet({ open, onClose, onCreate, onOpenExisting }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [duplicates, setDuplicates] = useState([]);
+  const [showPaste, setShowPaste] = useState(false);
+  const [pasteText, setPasteText] = useState("");
+  const [extractBusy, setExtractBusy] = useState(false);
+  const [extractError, setExtractError] = useState(null);
+  const [extractNote, setExtractNote] = useState(null);
 
   const companyRef = useRef(null);
   const previousFocusRef = useRef(null);
@@ -54,9 +62,53 @@ export function AddSheet({ open, onClose, onCreate, onOpenExisting }) {
     setNotes("");
     setError(null);
     setDuplicates([]);
+    setShowPaste(false);
+    setPasteText("");
+    setExtractError(null);
+    setExtractNote(null);
   };
 
   if (!open) return null;
+
+  const extractFromPaste = async () => {
+    const trimmed = pasteText.trim();
+    if (!trimmed) {
+      setExtractError("Paste a job post or recruiter message first.");
+      return;
+    }
+    if (trimmed.length > MAX_PASTE_CHARS) {
+      setExtractError(`Please keep pasted text under ${MAX_PASTE_CHARS.toLocaleString()} characters.`);
+      return;
+    }
+    setExtractBusy(true);
+    setExtractError(null);
+    setExtractNote(null);
+    try {
+      const data = await api.extractTrackerJob(trimmed);
+      const filled = [];
+      if (data.company) { setCompany(data.company); filled.push("company"); }
+      if (data.role) { setRole(data.role); filled.push("role"); }
+      if (data.url) { setUrl(data.url); filled.push("URL"); }
+      if (data.location) { setLocation(data.location); filled.push("location"); }
+      if (data.workMode) { setWorkMode(data.workMode); filled.push("work mode"); }
+      if (data.salary) { setSalary(data.salary); filled.push("salary"); }
+      if (data.deadline) { setDeadline(data.deadline); filled.push("deadline"); }
+      if (data.url || data.location || data.workMode || data.salary || data.deadline) {
+        setShowMore(true);
+      }
+      setDuplicates([]);
+      setExtractNote(
+        filled.length > 0
+          ? `Filled ${filled.join(", ")}. Review everything before saving.`
+          : "No verifiable fields were found. Fill in company and role manually.",
+      );
+      setShowPaste(false);
+    } catch (err) {
+      setExtractError(err?.message || "Could not extract job details. Fill the form manually.");
+    } finally {
+      setExtractBusy(false);
+    }
+  };
 
   const submit = async (allowDuplicate = false) => {
     if (!company.trim() || !role.trim()) {
@@ -103,7 +155,7 @@ export function AddSheet({ open, onClose, onCreate, onOpenExisting }) {
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[520px] rounded-t-[20px] border border-[rgb(43_36_29/0.10)] bg-white p-5 sm:rounded-[20px] sm:p-6"
+        className="max-h-[90vh] w-full max-w-[520px] overflow-y-auto rounded-t-[20px] border border-[rgb(43_36_29/0.10)] bg-white p-5 sm:rounded-[20px] sm:p-6"
         style={{ boxShadow: "0 18px 50px -20px rgb(43 36 29 / 0.35)" }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -119,6 +171,66 @@ export function AddSheet({ open, onClose, onCreate, onOpenExisting }) {
           >
             <X className="size-4" aria-hidden="true" />
           </button>
+        </div>
+
+        {/* Optional AI quick-fill from pasted job post */}
+        <div className="mt-3">
+          <button
+            type="button"
+            aria-expanded={showPaste}
+            onClick={() => {
+              setShowPaste((v) => !v);
+              setExtractError(null);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#F3EEE6] px-3 py-1.5 text-[12.5px] font-medium text-[#2B241D] outline-none hover:bg-[#e8e0d3] focus-visible:ring-2 focus-visible:ring-[#2B241D]"
+          >
+            <Sparkles className="size-3.5" aria-hidden="true" />
+            {showPaste ? "Hide quick add" : "Paste job post (AI)"}
+          </button>
+
+          {showPaste && (
+            <div className="mt-2.5 space-y-2 rounded-[12px] border border-[rgb(43_36_29/0.10)] bg-[#FBF8F3] p-3">
+              <p className="text-[12px] leading-snug text-[#6B5A49]">
+                Pasted text is sent to Google’s Gemini API to fill the form. Nothing is saved until you confirm.
+              </p>
+              <textarea
+                aria-label="Paste job description or recruiter message"
+                rows={4}
+                maxLength={MAX_PASTE_CHARS}
+                value={pasteText}
+                onChange={(e) => {
+                  setPasteText(e.target.value);
+                  setExtractError(null);
+                }}
+                placeholder="Paste a job posting, LinkedIn message, or email…"
+                className="w-full rounded-[10px] border border-[rgb(43_36_29/0.14)] bg-white px-3 py-2 text-[13px] text-[#2B241D] outline-none placeholder:text-[#6B5A49]/60 focus:border-[#2B241D]"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11.5px] tabular-nums text-[#6B5A49]">
+                  {pasteText.length.toLocaleString()} / {MAX_PASTE_CHARS.toLocaleString()} chars
+                </span>
+                <button
+                  type="button"
+                  disabled={extractBusy || !pasteText.trim()}
+                  onClick={extractFromPaste}
+                  className="min-h-[34px] rounded-[10px] bg-[#2B241D] px-3 text-[12.5px] font-medium text-[#FBF8F3] hover:bg-[#3d332a] disabled:opacity-50"
+                >
+                  {extractBusy ? "Extracting…" : "Extract details"}
+                </button>
+              </div>
+              {extractError && (
+                <p role="alert" className="text-[12px] text-[#A14A3D]">
+                  {extractError}
+                </p>
+              )}
+            </div>
+          )}
+
+          {extractNote && !showPaste && (
+            <p className="mt-2 rounded-[10px] bg-[#3D6E48]/10 px-3 py-1.5 text-[12.5px] text-[#2B241D]">
+              {extractNote}
+            </p>
+          )}
         </div>
 
         <form

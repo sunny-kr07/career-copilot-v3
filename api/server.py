@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field  # noqa: E402
 
 from api.common import check_rate_limit, fail, limit, redact  # noqa: E402
 from api.tailor_routes import router as tailor_router  # noqa: E402
+from api.tracker_routes import router as tracker_router  # noqa: E402
 from app.ui_helpers import friendly_error, posted_label, safe_filename, verdict  # noqa: E402
 from core import config  # noqa: E402
 from core.analyzer import analyze  # noqa: E402
@@ -53,6 +54,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(tailor_router)
+app.include_router(tracker_router)
 
 
 @app.exception_handler(Exception)

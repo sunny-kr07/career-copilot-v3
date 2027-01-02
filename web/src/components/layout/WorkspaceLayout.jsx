@@ -206,7 +206,7 @@ export function WorkspaceLayout() {
               </NavLink>
             ))}
           </div>}
-          <main id="main" tabIndex={-1} className="px-4 pb-32 pt-4 outline-none sm:px-8 lg:px-6 lg:pb-12 lg:pt-6">
+          <main id="main" tabIndex={-1} className="px-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))] pt-4 outline-none sm:px-8 lg:px-6 lg:pb-12 lg:pt-6">
             <div className={cn("mx-auto", wide ? "max-w-none" : "max-w-5xl")}>
               {health && !health.api_key && (
                 <Alert tone="error" className="mb-6 lg:hidden">No API key found. Add GOOGLE_API_KEY to your .env file and restart the API.</Alert>

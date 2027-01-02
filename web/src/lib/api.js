@@ -48,6 +48,7 @@ export const api = {
   analyze: (resume, jd) => post("/api/analyze", { resume, jd }).then((r) => r.json()),
   structureResume: (resume) => post("/api/resume/structure", { resume }).then((r) => r.json()),
   tailorResume: (doc, jd, answers = []) => post("/api/tailor", { doc, jd, answers }).then((r) => r.json()),
+  extractTrackerJob: (text) => post("/api/tracker/extract", { text }).then((r) => r.json()),
   letter: (payload) => post("/api/letter", payload).then((r) => r.json()),
   checkLetter: (text) => post("/api/letter/check", { text }).then((r) => r.json()),
   suggestions: (analysis) => post("/api/coach/suggestions", { analysis }).then((r) => r.json()),

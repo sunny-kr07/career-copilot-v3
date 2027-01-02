@@ -34,10 +34,21 @@ def limit() -> int:
     return getattr(config, "MAX_INPUT_CHARS", 30_000)
 
 
+def _trust_proxy() -> bool:
+    return os.getenv("TRUST_PROXY", "").strip().lower() in ("1", "true", "yes")
+
+
 def check_rate_limit(request: Request, bucket: str, max_requests: int = 12, window_s: int = 60) -> None:
-    """Simple in-memory sliding-window per-client rate limiter (raises HTTP 429 on excess)."""
-    forwarded = request.headers.get("x-forwarded-for", "")
-    client_ip = forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else "local")
+    """Simple in-memory sliding-window per-client rate limiter (raises HTTP 429 on excess).
+
+    Ignores X-Forwarded-For unless TRUST_PROXY=true so callers cannot spoof IPs directly.
+    """
+    forwarded = request.headers.get("x-forwarded-for", "") if _trust_proxy() else ""
+    client_ip = (
+        forwarded.split(",")[0].strip()
+        if forwarded
+        else (request.client.host if request.client else "local")
+    )
     key = (bucket, client_ip)
     now = time.monotonic()
     hits = _RATE_BUCKETS[key]
